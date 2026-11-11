@@ -1857,3 +1857,23 @@ body.sidebar-collapsed .nav-link { position: relative; }
     grid-template-columns: 1fr;
   }
 }
+
+/* Operações em bloco e grade detalhada */
+.selection-cell { width: 48px; text-align: center; }
+.selection-cell input, .confirmation-label input { width: 18px; height: 18px; accent-color: var(--secondary-blue); cursor: pointer; }
+.confirmation-label { display: flex; align-items: flex-start; gap: 10px; }
+#cardWeeklySchedule .card-header { flex-wrap: wrap; }
+#cardWeeklySchedule .card-header-actions { flex-wrap: wrap; }
+.schedule-day-select { width: 180px; }
+.weekly-schedule-grid { grid-template-columns: repeat(7, minmax(220px, 1fr)); }
+.weekly-day-column { min-width: 0; padding: 0; }
+.weekly-day-header { flex-wrap: wrap; }
+.weekly-class-item { overflow-wrap: anywhere; background: var(--bg-surface); border-color: var(--border-color); gap: 6px; }
+.weekly-class-item .badge { white-space: normal; align-self: flex-start; }
+.daily-schedule-grid { grid-template-columns: minmax(0, 1fr); }
+.daily-schedule-grid .weekly-day-content { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+#deleteClassesButton, #deleteStudentsButton { min-width: 188px; }
+@media (max-width: 600px) {
+  #cardWeeklySchedule .card-header-actions { width: 100%; justify-content: flex-start; }
+  .daily-schedule-grid .weekly-day-content { grid-template-columns: minmax(0, 1fr); }
+}

@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#002B5C">
-  <title>NAC - Marista Ipanema</title>
+  <title>IPANAC - NAC Marista Ipanema</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="bulk-utils.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -209,6 +210,14 @@
                 </p>
               </div>
               <div class="card-header-actions">
+                <div class="period-filter-tabs" aria-label="Visualização da grade">
+                  <button class="period-tab active" type="button" data-schedule-mode="week" aria-pressed="true">Semana</button>
+                  <button class="period-tab" type="button" data-schedule-mode="day" aria-pressed="false">Dia</button>
+                </div>
+                <select id="scheduleDay" class="form-control schedule-day-select" aria-label="Dia da grade" hidden>
+                  <option value="0">Domingo</option><option value="1">Segunda-feira</option><option value="2">Terça-feira</option><option value="3">Quarta-feira</option><option value="4">Quinta-feira</option><option value="5">Sexta-feira</option><option value="6">Sábado</option>
+                </select>
+                <button id="downloadSchedule" class="btn btn-secondary btn-sm" type="button">Baixar JPEG</button>
                 <button type="button" class="btn-card-toggle" aria-label="Retrair ou expandir bloco" title="Retrair ou expandir">
                   <svg class="chevron-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
                 </button>
@@ -391,6 +400,7 @@
             <div class="student-actions">
               <button id="newStudentButton" class="btn btn-primary" type="button">Cadastrar estudante</button>
               <button id="newStudentsBulkButton" class="btn btn-secondary" type="button">Cadastrar lista</button>
+              <button id="deleteStudentsButton" class="btn btn-danger admin-only" type="button" disabled hidden>Excluir selecionados (0)</button>
             </div>
           </header>
           <article class="card">
@@ -405,7 +415,7 @@
             </div>
             <div class="table-wrap">
               <table class="data-table">
-                <thead><tr><th>Estudante</th><th>Turmas</th><th>Frequência</th><th>Situação</th><th>Ação</th></tr></thead>
+                <thead><tr><th class="selection-cell admin-only" hidden><input id="selectAllStudents" type="checkbox" aria-label="Selecionar todos os estudantes visíveis"></th><th>Estudante</th><th>Turmas</th><th>Frequência</th><th>Situação</th><th>Ação</th></tr></thead>
                 <tbody id="studentsBody"></tbody>
               </table>
             </div>
@@ -418,12 +428,16 @@
               <h2 class="page-title">Turmas e dias de aula</h2>
               <p class="page-description">Crie turmas, atribua educadores e configure os dias previstos.</p>
             </div>
-            <button id="newClassButton" class="btn btn-primary" type="button">Criar turma</button>
+            <div class="student-actions">
+              <button id="newClassButton" class="btn btn-primary" type="button">Criar turma</button>
+              <button id="newClassesBulkButton" class="btn btn-secondary admin-only" type="button" hidden>Cadastrar lista</button>
+              <button id="deleteClassesButton" class="btn btn-danger admin-only" type="button" disabled hidden>Excluir selecionados (0)</button>
+            </div>
           </header>
           <article class="card">
             <div class="table-wrap">
               <table class="data-table">
-                <thead><tr><th>Turma</th><th>Modalidade</th><th>Professor titular</th><th>Dias de aula</th><th>Ano letivo</th><th>Ação</th></tr></thead>
+                <thead><tr><th class="selection-cell admin-only" hidden><input id="selectAllClasses" type="checkbox" aria-label="Selecionar todas as turmas visíveis"></th><th>Turma</th><th>Modalidade</th><th>Professor titular</th><th>Dias de aula</th><th>Ano letivo</th><th>Ação</th></tr></thead>
                 <tbody id="classesBody"></tbody>
               </table>
             </div>

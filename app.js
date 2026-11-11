@@ -24,6 +24,10 @@ const STATUS = {
 
 const state = {
   user: null,
+  selectedClasses: new Set(),
+  selectedStudents: new Set(),
+  scheduleMode: 'week',
+  scheduleDay: new Date().getDay(),
   classes: [],
   students: [],
   studentClasses: [],
@@ -259,6 +263,8 @@ async function logout() {
   if (error) throw error;
 
   state.user = null;
+  state.selectedClasses.clear();
+  state.selectedStudents.clear();
 
   if ($('#appView')) $('#appView').hidden = true;
   if ($('#loginView')) $('#loginView').hidden = false;
@@ -286,7 +292,7 @@ async function loadBaseData() {
     : [state.user];
 
   if (!classIds.length) {
-    state.students = [];
+    state.students = isAdmin() ? await queryOrThrow(db.from('estudantes').select('id,nome_completo,ativo').order('nome_completo')) : [];
     state.studentClasses = [];
     state.plans = [];
     state.lessons = [];
@@ -329,7 +335,9 @@ async function loadBaseData() {
 
   const studentIds = [...new Set(studentLinks.map(link => link.estudante_id))];
 
-  state.students = studentIds.length
+  state.students = isAdmin()
+    ? await queryOrThrow(db.from('estudantes').select('id,nome_completo,ativo').order('nome_completo'))
+    : studentIds.length
     ? await queryOrThrow(
         db.from('estudantes')
           .select('id,nome_completo,ativo')
@@ -535,32 +543,99 @@ function renderPendingAttendanceAlerts() {
   }
 }
 
+function scheduleDays() {
+  return state.scheduleMode === 'day' ? WEEKDAYS.filter(day => day.value === state.scheduleDay) : WEEKDAYS;
+}
+
 function renderWeeklySchedule() {
   const root = $('#weeklyScheduleCard');
   if (!root) return;
-  if (!state.classDays.length) {
-    root.innerHTML = '<div class="empty-state">Não há dias de aula configurados para suas turmas.</div>';
-    return;
-  }
-  root.innerHTML = `<div class="weekly-schedule-grid">${WEEKDAYS.map(day => {
-    const entries = state.classDays
-      .filter(item => Number(item.dia_semana) === day.value && item.ativo !== false)
-      .map(item => ({ item, turma: state.classes.find(t => t.id === item.turma_id) }))
-      .filter(entry => entry.turma);
+  $('#scheduleDay').hidden = state.scheduleMode !== 'day';
+  $('#scheduleDay').value = String(state.scheduleDay);
+  $$('[data-schedule-mode]').forEach(button => {
+    button.classList.toggle('active', button.dataset.scheduleMode === state.scheduleMode);
+    button.setAttribute('aria-pressed', String(button.dataset.scheduleMode === state.scheduleMode));
+  });
+  root.innerHTML = `<div class="weekly-schedule-grid ${state.scheduleMode === 'day' ? 'daily-schedule-grid' : ''}">${scheduleDays().map(day => {
+    const entries = window.IPANACBulk.scheduleEntries(state.classes, state.classDays, day.value);
     return `<div class="weekly-day-column">
-      <div class="weekly-day-header">
-        <strong>${escapeHtml(day.label)}</strong>
-        <span class="badge ${entries.length ? 'badge-class-day' : 'badge-neutral'}">${entries.length} turma${entries.length === 1 ? '' : 's'}</span>
-      </div>
+      <div class="weekly-day-header"><strong>${escapeHtml(day.label)}</strong><span class="badge badge-class-day">${entries.length} turma${entries.length === 1 ? '' : 's'}</span></div>
       <div class="weekly-day-content">${entries.length ? entries.map(({ item, turma }) => `
         <div class="weekly-class-item">
           <strong>${escapeHtml(turma.nome)}</strong>
-          <span class="text-muted">${escapeHtml(item.horario || 'Horário não informado')}</span>
-          ${isAdmin() ? `<span class="text-muted">${escapeHtml(teacherName(turma.professor_id))}</span>` : ''}
-        </div>
-      `).join('') : '<span class="text-muted">Sem aula</span>'}</div>
+          <span class="badge badge-class-day">${escapeHtml(turma.modalidade || 'Sem modalidade')}</span>
+          <span>${escapeHtml(item.horario || 'Horário não informado')}</span>
+          <span class="text-muted">${escapeHtml(teacherName(turma.professor_id))}</span>
+          <span class="text-muted">${studentIdsInClass(turma.id).filter(id => state.students.some(student => student.id === id && student.ativo)).length} estudantes ativos · ${escapeHtml(turma.ano_letivo ?? '—')}</span>
+        </div>`).join('') : '<span class="text-muted">Sem aula</span>'}</div>
     </div>`;
   }).join('')}</div>`;
+}
+
+async function downloadScheduleJpeg() {
+  const button = $('#downloadSchedule');
+  button.disabled = true;
+  try {
+    await document.fonts.ready;
+    const days = scheduleDays();
+    const columnWidth = state.scheduleMode === 'day' ? 900 : 320;
+    const gap = 16, padding = 32;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Não foi possível gerar a imagem.');
+    const tokens = getComputedStyle(document.documentElement);
+    const color = name => tokens.getPropertyValue(name).trim();
+    const wrap = (text, width) => {
+      const lines = []; let line = '';
+      for (const char of String(text)) {
+        if (ctx.measureText(line + char).width > width && line) { lines.push(line); line = ''; }
+        line += char;
+      }
+      if (line) lines.push(line);
+      return lines;
+    };
+    ctx.font = '18px Arial';
+    const columns = days.map(day => ({ day, cards: window.IPANACBulk.scheduleEntries(state.classes, state.classDays, day.value).map(({item, turma}) => {
+      const details = [turma.nome, turma.modalidade || 'Sem modalidade', item.horario || 'Horário não informado', teacherName(turma.professor_id), `${studentIdsInClass(turma.id).filter(id => state.students.some(student => student.id === id && student.ativo)).length} estudantes ativos · ${turma.ano_letivo ?? '—'}`];
+      return details.map(text => wrap(text, columnWidth - 48));
+    }) }));
+    const cardHeight = card => card.reduce((height, lines) => height + lines.length * 26 + 8, 24);
+    const height = 180 + Math.max(100, ...columns.map(col => col.cards.reduce((sum, card) => sum + cardHeight(card) + gap, 0)));
+    const width = padding * 2 + days.length * columnWidth + (days.length - 1) * gap;
+    canvas.width = width * 2; canvas.height = height * 2;
+    ctx.scale(2, 2);
+    ctx.fillStyle = color('--bg-surface'); ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = color('--primary-navy'); ctx.font = 'bold 30px Arial';
+    ctx.fillText('IPANAC — Grade de atividades', padding, 48);
+    ctx.font = '18px Arial'; ctx.fillStyle = color('--text-muted');
+    ctx.fillText(state.scheduleMode === 'week' ? 'Semana' : weekdayName(state.scheduleDay), padding, 80);
+    columns.forEach(({day, cards}, index) => {
+      const x = padding + index * (columnWidth + gap);
+      ctx.fillStyle = color('--primary-navy'); ctx.font = 'bold 20px Arial';
+      ctx.fillText(day.label, x + 12, 126);
+      let y = 148;
+      if (!cards.length) { ctx.font = '18px Arial'; ctx.fillStyle = color('--text-muted'); ctx.fillText('Sem aula', x + 12, y + 24); }
+      cards.forEach(card => {
+        const h = cardHeight(card);
+        ctx.fillStyle = color('--bg-body'); ctx.fillRect(x, y, columnWidth, h);
+        ctx.strokeStyle = color('--border-color'); ctx.strokeRect(x, y, columnWidth, h);
+        let textY = y + 28;
+        card.forEach((lines, field) => {
+          ctx.font = field === 0 ? 'bold 18px Arial' : '18px Arial';
+          ctx.fillStyle = color(field === 0 ? '--primary-navy' : '--text-main');
+          lines.forEach(line => { ctx.fillText(line, x + 16, textY); textY += 26; });
+          textY += 8;
+        });
+        y += h + gap;
+      });
+    });
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.98));
+    if (!blob) throw new Error('A grade é grande demais para gerar uma imagem neste navegador. Tente a visualização diária.');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url;
+    link.download = `IPANAC-grade-${state.scheduleMode === 'week' ? 'semanal' : 'dia-' + state.scheduleDay}.jpg`;
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } finally { button.disabled = false; }
 }
 
 async function renderDashboard() {
@@ -983,6 +1058,7 @@ async function renderStudents() {
           : null;
 
         return `<tr>
+          ${isAdmin() ? `<td class="selection-cell"><input type="checkbox" data-select-student="${escapeHtml(student.id)}" aria-label="Selecionar ${escapeHtml(student.nome_completo)}" ${state.selectedStudents.has(student.id) ? 'checked' : ''}></td>` : ''}
           <td>
             <span class="table-primary-text">${escapeHtml(student.nome_completo)}</span>
             <br>
@@ -1014,8 +1090,9 @@ async function renderStudents() {
             : ''}
         </tr>`;
       }).join('')
-    : `<tr><td colspan="${isAdmin() ? 5 : 4}"><div class="empty-state">Nenhum estudante encontrado.</div></td></tr>`;
+    : `<tr><td colspan="${isAdmin() ? 6 : 4}"><div class="empty-state">Nenhum estudante encontrado.</div></td></tr>`;
 
+  updateBulkSelection('students');
   const header = $('#view-estudantes .page-header');
   if (header && isAdmin() && !$('#toggleInactiveStudents')) {
     const button = document.createElement('button');
@@ -1297,6 +1374,7 @@ async function renderClasses() {
             `).join(' ')
           : '<span class="text-muted">Não configurados</span>';
         return `<tr>
+          ${isAdmin() ? `<td class="selection-cell"><input type="checkbox" data-select-class="${escapeHtml(turma.id)}" aria-label="Selecionar ${escapeHtml(turma.nome)}" ${state.selectedClasses.has(turma.id) ? 'checked' : ''}></td>` : ''}
           <td><span class="table-primary-text">${escapeHtml(turma.nome)}</span></td>
           <td>${escapeHtml(turma.modalidade || '—')}</td>
           <td>${escapeHtml(teacherName(turma.professor_id))}</td>
@@ -1307,7 +1385,54 @@ async function renderClasses() {
             : '—'}</td>
         </tr>`;
       }).join('')
-    : '<tr><td colspan="6"><div class="empty-state">Nenhuma turma cadastrada.</div></td></tr>';
+    : '<tr><td colspan="7"><div class="empty-state">Nenhuma turma cadastrada.</div></td></tr>';
+  updateBulkSelection('classes');
+}
+
+function updateBulkSelection(kind) {
+  const isClass = kind === 'classes';
+  const selected = isClass ? state.selectedClasses : state.selectedStudents;
+  const field = isClass ? 'class' : 'student';
+  const checks = $$(`[data-select-${field}]`);
+  const visibleIds = checks.map(check => isClass ? check.dataset.selectClass : check.dataset.selectStudent);
+  const visibleSelected = window.IPANACBulk.visibleSelection(selected, visibleIds);
+  // Selection is always scoped to the current visible list.
+  selected.clear(); visibleSelected.forEach(id => selected.add(id));
+  const all = $(isClass ? '#selectAllClasses' : '#selectAllStudents');
+  all.checked = checks.length > 0 && selected.size === checks.length;
+  all.indeterminate = selected.size > 0 && selected.size < checks.length;
+  all.disabled = checks.length === 0;
+  const button = $(isClass ? '#deleteClassesButton' : '#deleteStudentsButton');
+  button.disabled = selected.size === 0;
+  button.textContent = `Excluir selecionados (${selected.size})`;
+}
+
+async function deleteSelected(kind) {
+  if (!isAdmin()) throw new Error('Apenas o Admin Master pode excluir cadastros.');
+  updateBulkSelection(kind);
+  const isClass = kind === 'classes';
+  const selected = isClass ? state.selectedClasses : state.selectedStudents;
+  const ids = [...selected];
+  if (!ids.length) return;
+  const records = (isClass ? state.classes : state.students).filter(row => ids.includes(row.id));
+  openModal(`Excluir ${ids.length} ${isClass ? 'turma(s)' : 'estudante(s)'}`, `
+    <div class="alert alert-danger">Exclusão definitiva. Os vínculos e registros relacionados poderão ser removidos pelas regras do banco. ${isClass ? 'Os estudantes não serão excluídos.' : 'O histórico de frequência poderá ser removido.'}</div>
+    <ul>${records.map(row => `<li>${escapeHtml(isClass ? row.nome : row.nome_completo)}</li>`).join('')}</ul>
+    <label class="confirmation-label"><input id="confirmBulkDelete" type="checkbox"> Confirmo a exclusão definitiva dos cadastros listados.</label>
+  `, async () => {
+    if (!$('#confirmBulkDelete').checked) throw new Error('Confirme a exclusão para continuar.');
+    const { data, error } = await db.from(isClass ? 'turmas' : 'estudantes').delete().in('id', ids).select('id');
+    if (error) throw new Error(`Nenhuma exclusão foi confirmada. O banco pode impedir a remoção de cadastros com vínculos: ${error.message}`);
+    const deleted = new Set((data || []).map(row => row.id));
+    deleted.forEach(id => selected.delete(id));
+    await refreshApplication();
+    if (deleted.size !== ids.length) {
+      showMessage(`${deleted.size} de ${ids.length} cadastro(s) excluído(s). Os demais não foram autorizados pelo banco.`, 'warning');
+    } else showMessage(`${deleted.size} cadastro(s) excluído(s).`);
+    return true;
+  });
+  const button = $('[data-save-modal]');
+  button.textContent = 'Excluir definitivamente'; button.className = 'btn btn-danger';
 }
 
 function dayCheckboxes(selectedDays = []) {
@@ -1341,7 +1466,7 @@ function dayCheckboxes(selectedDays = []) {
   `;
 }
 
-async function createClass() {
+async function createClass(bulk = false) {
   if (!isAdmin()) throw new Error('Apenas o Admin Master pode criar turmas.');
 
   const teachers = state.users.filter(user => user.role === 'professor');
@@ -1350,11 +1475,11 @@ async function createClass() {
       `<option value="${escapeHtml(user.id)}">${escapeHtml(user.nome)} (${escapeHtml(user.usuario || 'sem usuário')})</option>`
     ).join('');
 
-  openModal('Criar turma', `
+  openModal(bulk ? 'Cadastrar turmas em bloco' : 'Criar turma', `
     <form id="classForm" class="form-grid">
       <label class="form-field">
-        <span class="form-label">Nome da turma</span>
-        <input class="form-control" name="nome" required>
+        <span class="form-label">${bulk ? 'Nomes das turmas (uma por linha)' : 'Nome da turma'}</span>
+        ${bulk ? '<textarea class="form-control" name="nome" rows="8" required placeholder="Turma A\nTurma B\nTurma C"></textarea>' : '<input class="form-control" name="nome" required>'}
       </label>
       <label class="form-field">
         <span class="form-label">Modalidade</span>
@@ -1378,29 +1503,32 @@ async function createClass() {
     if (!form.reportValidity()) return false;
 
     const values = new FormData(form);
-    const { data: turma, error } = await db.from('turmas').insert({
-      nome: String(values.get('nome') || '').trim(),
+    const names = window.IPANACBulk.classNames(values.get('nome'));
+    const rows = names.map(nome => ({
+      nome,
       modalidade: String(values.get('modalidade') || '').trim() || null,
       professor_id: String(values.get('professor_id') || '') || null,
       ano_letivo: Number(values.get('ano_letivo'))
-    }).select('id').single();
-
+    }));
+    const { data: inserted, error } = await db.from('turmas').insert(rows).select('id');
     if (error) throw error;
-
+    if (inserted?.length !== names.length) throw new Error('Não foi possível confirmar todas as turmas cadastradas. Atualize a página antes de tentar novamente.');
     const days = values.getAll('dias').map(Number);
-
     if (days.length) {
       const { error: dayError } = await db.from('turma_dias_aula').insert(
-        days.map(day => ({
-          turma_id: turma.id,
-          dia_semana: day,
+        inserted.flatMap(turma => days.map(day => ({
+          turma_id: turma.id, dia_semana: day,
           horario: String(values.get(`horario_dia_${day}`) || '').trim() || null,
           ativo: true
-        }))
+        })))
       );
-
-      if (dayError) throw dayError;
+      if (dayError) {
+        await refreshApplication();
+        showMessage(`${inserted.length} turma(s) cadastrada(s), mas os dias não foram salvos: ${dayError.message}. Configure os dias em Editar turma; não repita o cadastro.`, 'warning');
+        return true;
+      }
     }
+    showMessage(`${inserted.length} turma(s) cadastrada(s).`);
 
     await refreshApplication();
     return true;
@@ -1904,6 +2032,32 @@ bind('#attendanceStudentsBody', 'click', event => {
 
 bind('#newUserButton', 'click', () => createEducator().catch(reportError));
 bind('#newClassButton', 'click', () => createClass().catch(reportError));
+bind('#newClassesBulkButton', 'click', () => createClass(true).catch(reportError));
+bind('#deleteClassesButton', 'click', () => deleteSelected('classes').catch(reportError));
+bind('#deleteStudentsButton', 'click', () => deleteSelected('students').catch(reportError));
+bind('#downloadSchedule', 'click', () => downloadScheduleJpeg().catch(reportError));
+bind('#scheduleDay', 'change', event => { state.scheduleDay = Number(event.target.value); renderWeeklySchedule(); });
+$$('[data-schedule-mode]').forEach(button => button.addEventListener('click', () => { state.scheduleMode = button.dataset.scheduleMode; renderWeeklySchedule(); }));
+for (const [kind, field, allId] of [['classes', 'class', '#selectAllClasses'], ['students', 'student', '#selectAllStudents']]) {
+  bind(allId, 'change', event => {
+    if (!isAdmin()) return;
+    const selected = kind === 'classes' ? state.selectedClasses : state.selectedStudents;
+    $$(`[data-select-${field}]`).forEach(check => {
+      check.checked = event.target.checked;
+      const id = field === 'class' ? check.dataset.selectClass : check.dataset.selectStudent;
+      if (check.checked) selected.add(id); else selected.delete(id);
+    });
+    updateBulkSelection(kind);
+  });
+  bind(kind === 'classes' ? '#classesBody' : '#studentsBody', 'change', event => {
+    const check = event.target.closest(`[data-select-${field}]`);
+    if (!check || !isAdmin()) return;
+    const selected = kind === 'classes' ? state.selectedClasses : state.selectedStudents;
+    const id = field === 'class' ? check.dataset.selectClass : check.dataset.selectStudent;
+    if (check.checked) selected.add(id); else selected.delete(id);
+    updateBulkSelection(kind);
+  });
+}
 bind('#newStudentButton', 'click', () => createStudent().catch(reportError));
 bind('#newStudentsBulkButton', 'click', () => createStudentsBulk().catch(reportError));
 bind('#newPlanButton', 'click', () => createPlan().catch(reportError));
@@ -1981,7 +2135,7 @@ bind('#plansBody', 'click', event => {
 
 // Listener para abas de período de movimentação de estudantes
 document.addEventListener('click', event => {
-  const periodTab = event.target.closest('.period-tab');
+  const periodTab = event.target.closest('#studentPeriodFilter .period-tab');
   if (periodTab) {
     renderStudentMovements(periodTab.dataset.period);
     return;
@@ -2010,6 +2164,7 @@ document.addEventListener('click', event => {
 
   const toggleCardBtn = event.target.closest('.btn-card-toggle, .collapsible-header');
   if (toggleCardBtn) {
+    if (!event.target.closest('.btn-card-toggle') && event.target.closest('button, select, input, a, label')) return;
     const card = toggleCardBtn.closest('.collapsible-card');
     if (card) {
       card.classList.toggle('is-collapsed');
