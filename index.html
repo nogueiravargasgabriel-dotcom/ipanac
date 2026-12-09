@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="orbita.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="bulk-utils.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -382,7 +383,10 @@
               <h2 class="page-title">Planejamentos</h2>
               <p class="page-description">As datas planejadas liberam o registro de chamada.</p>
             </div>
-            <button id="newPlanButton" class="btn btn-primary" type="button">Novo planejamento</button>
+            <div class="student-actions">
+              <button id="newPlanButton" class="btn btn-primary" type="button">Novo planejamento</button>
+              <button id="importPlansButton" class="btn btn-secondary" type="button">Importar XLSX</button>
+            </div>
           </header>
           <article class="card">
             <div class="table-wrap">
@@ -403,6 +407,7 @@
             <div class="student-actions">
               <button id="newStudentButton" class="btn btn-primary" type="button">Cadastrar estudante</button>
               <button id="newStudentsBulkButton" class="btn btn-secondary" type="button">Cadastrar lista</button>
+              <button id="importStudentsButton" class="btn btn-secondary admin-only" type="button" hidden>Importar XLSX</button>
               <button id="deleteStudentsButton" class="btn btn-danger admin-only" type="button" disabled hidden>Excluir selecionados (0)</button>
             </div>
           </header>
@@ -434,6 +439,7 @@
             <div class="student-actions">
               <button id="newClassButton" class="btn btn-primary" type="button">Criar turma</button>
               <button id="newClassesBulkButton" class="btn btn-secondary admin-only" type="button" hidden>Cadastrar lista</button>
+              <button id="importClassesButton" class="btn btn-secondary admin-only" type="button" hidden>Importar XLSX</button>
               <button id="deleteClassesButton" class="btn btn-danger admin-only" type="button" disabled hidden>Excluir selecionados (0)</button>
             </div>
           </header>

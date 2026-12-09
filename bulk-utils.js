@@ -20,3 +20,281 @@ window.IPANACBulk = {
       .sort((a, b) => String(a.item.horario || '99').localeCompare(String(b.item.horario || '99')) || a.turma.nome.localeCompare(b.turma.nome, 'pt-BR'));
   }
 };
+
+(function operationsRules() {
+  function validDate(value) {
+    const text = String(value || '');
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (!match) throw new Error('Informe uma data válida.');
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+      throw new Error('Informe uma data válida.');
+    }
+    return date;
+  }
+
+  function dateText(date) {
+    return date.toISOString().slice(0, 10);
+  }
+
+  function addDays(date, amount) {
+    const next = new Date(date);
+    next.setUTCDate(next.getUTCDate() + amount);
+    return next;
+  }
+
+  function minutes(value) {
+    const match = /^(\d{2}):(\d{2})$/.exec(String(value || ''));
+    if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) {
+      throw new Error('Informe um horário válido.');
+    }
+    return Number(match[1]) * 60 + Number(match[2]);
+  }
+
+  function eventIsActive(event) {
+    return event.ativo !== false && event.cancelado !== true && event.situacao !== 'cancelado';
+  }
+
+  function eventApplies(event, turma) {
+    if (!eventIsActive(event)) return false;
+    if (event.abrangencia === 'institucional') return true;
+    if (event.abrangencia === 'turmas') return (event.turma_ids || []).includes(turma.id);
+    if (event.abrangencia === 'modalidades') return (event.modalidades || []).includes(turma.modalidade);
+    return false;
+  }
+
+  function eventsOnDate(events, date, turma) {
+    return (events || []).filter(event =>
+      eventApplies(event, turma) &&
+      validDate(event.data_inicio) <= date &&
+      validDate(event.data_final) >= date
+    );
+  }
+
+  function blockingEventsOnDate(events, date, turma) {
+    return eventsOnDate(events, date, turma).filter(event => event.bloqueia_aulas === true);
+  }
+
+  window.OrbitaOperations = {
+    materialItems(items) {
+      if (!Array.isArray(items) || !items.length) throw new Error('Adicione ao menos um material ou equipamento.');
+      return items.map(item => {
+        const nome = String(item.nome || '').trim();
+        const unidade = String(item.unidade || '').trim();
+        const quantidade = Number(item.quantidade);
+        if (!nome) throw new Error('Informe o nome de todos os itens.');
+        if (!Number.isInteger(quantidade) || quantidade <= 0) throw new Error('A quantidade deve ser um número inteiro maior que zero.');
+        if (!unidade) throw new Error('Informe a unidade de medida de todos os itens.');
+        return {
+          nome,
+          quantidade,
+          unidade,
+          especificacao: String(item.especificacao || '').trim()
+        };
+      });
+    },
+
+    reservationInterval(reservation) {
+      validDate(reservation.data_utilizacao);
+      const inicio = minutes(reservation.horario_inicio);
+      const fim = minutes(reservation.horario_fim);
+      if (fim <= inicio) throw new Error('O horário de término deve ser posterior ao horário de início.');
+      return { inicio, fim };
+    },
+
+    reservationConflicts(reservations, candidate) {
+      const interval = this.reservationInterval(candidate);
+      const occupiedStatuses = new Set(['pendente', 'aprovada', 'aprovada_parcialmente', 'em_atendimento', 'concluida']);
+      return (reservations || []).filter(item => {
+        if (item.id === candidate.id || item.espaco_id !== candidate.espaco_id || item.data_utilizacao !== candidate.data_utilizacao || !occupiedStatuses.has(item.status)) return false;
+        const other = this.reservationInterval(item);
+        return interval.inicio < other.fim && interval.fim > other.inicio;
+      });
+    },
+
+    eventsOnDate,
+
+    lessonSummary({ dataInicial, dataFinal, turma, diasAula, eventos, reposicoes = [] }) {
+      const start = validDate(dataInicial);
+      const end = validDate(dataFinal);
+      if (end < start) throw new Error('A data final deve ser posterior ou igual à data inicial.');
+      const activeDays = new Set((diasAula || [])
+        .filter(day => day.turma_id === turma.id && day.ativo !== false)
+        .map(day => Number(day.dia_semana)));
+      const scheduledDates = [];
+      const blockedDates = [];
+      const blockReasons = {};
+
+      for (let date = start; date <= end; date = addDays(date, 1)) {
+        if (!activeDays.has(date.getUTCDay())) continue;
+        const text = dateText(date);
+        scheduledDates.push(text);
+        const blocking = blockingEventsOnDate(eventos, date, turma);
+        if (blocking.length) {
+          blockedDates.push(text);
+          blockReasons[text] = blocking.map(event => event.nome);
+        }
+      }
+
+      const blockedSet = new Set(blockedDates);
+      const relevantReplacements = reposicoes.filter(item => item.turma_id === turma.id && blockedSet.has(item.data_original));
+      const confirmed = new Set();
+      for (const item of relevantReplacements) {
+        if (item.status !== 'confirmada') continue;
+        const date = validDate(item.data_reposicao);
+        if (date < start || date > end || blockingEventsOnDate(eventos, date, turma).length) continue;
+        confirmed.add(`${item.data_original}|${item.data_reposicao}`);
+      }
+
+      return {
+        previstas: scheduledDates.length,
+        bloqueadas: blockedDates.length,
+        executaveis: scheduledDates.length - blockedDates.length + confirmed.size,
+        diasBloqueados: blockedDates,
+        motivosBloqueio: blockReasons,
+        reposicoesPendentes: relevantReplacements.filter(item => item.status === 'pendente').length
+      };
+    },
+
+    assertRequestTransition(current, next, reason = '') {
+      const transitions = {
+        pendente: ['aprovada', 'aprovada_parcialmente', 'recusada', 'ajustes_solicitados', 'cancelada'],
+        ajustes_solicitados: ['pendente', 'cancelada'],
+        aprovada: ['em_atendimento', 'concluida', 'cancelada'],
+        aprovada_parcialmente: ['em_atendimento', 'concluida', 'cancelada'],
+        em_atendimento: ['concluida', 'cancelada'],
+        recusada: [],
+        concluida: [],
+        cancelada: []
+      };
+      if (!(transitions[current] || []).includes(next)) throw new Error('Essa mudança de situação não é permitida.');
+      if (next === 'recusada' && !String(reason).trim()) throw new Error('Informe o motivo da recusa.');
+      return true;
+    }
+  };
+})();
+
+(function spreadsheetImportRules() {
+  function normalized(value) {
+    return String(value ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  }
+
+  function normalizedRow(row) {
+    return Object.fromEntries(Object.entries(row || {}).map(([key, value]) => [normalized(key), String(value ?? '').trim()]));
+  }
+
+  function list(value) {
+    return String(value || '').split(/[|;]/).map(item => item.trim()).filter(Boolean);
+  }
+
+  function schedule(value, line) {
+    const weekdays = new Map([
+      ['domingo', 0], ['dom', 0],
+      ['segunda', 1], ['segunda_feira', 1], ['seg', 1],
+      ['terca', 2], ['terca_feira', 2], ['ter', 2],
+      ['quarta', 3], ['quarta_feira', 3], ['qua', 3],
+      ['quinta', 4], ['quinta_feira', 4], ['qui', 4],
+      ['sexta', 5], ['sexta_feira', 5], ['sex', 5],
+      ['sabado', 6], ['sab', 6]
+    ]);
+    return list(value).map(item => {
+      const match = /^(.+?)\s+(\d{2}:\d{2})$/.exec(item);
+      const day = match ? weekdays.get(normalized(match[1])) : undefined;
+      if (day === undefined || !match || !/^([01]\d|2[0-3]):[0-5]\d$/.test(match[2])) {
+        throw new Error(`Linha ${line}: use dias e horários como "Segunda 14:00 | Quarta 15:30".`);
+      }
+      return { dia_semana: day, horario: match[2], ativo: true };
+    });
+  }
+
+  window.OrbitaImports = {
+    classRows(rows, users, existingClasses = []) {
+      const teachers = (users || []).filter(user => user.role === 'professor');
+      const existingNames = new Set((existingClasses || []).map(item => normalized(item.nome)));
+      const importedNames = new Set();
+      return (rows || []).map(normalizedRow).filter(row => Object.values(row).some(Boolean)).map((row, index) => {
+        const line = index + 2;
+        const nome = String(row.nome || '').trim();
+        if (!nome || nome.length > 200) throw new Error(`Linha ${line}: informe um nome de turma com até 200 caracteres.`);
+        const nameKey = normalized(nome);
+        if (existingNames.has(nameKey)) throw new Error(`Linha ${line}: a turma "${nome}" já está cadastrada.`);
+        if (importedNames.has(nameKey)) throw new Error(`Linha ${line}: a turma "${nome}" aparece mais de uma vez na planilha.`);
+        importedNames.add(nameKey);
+
+        const professor = normalized(row.professor);
+        const teacher = professor ? teachers.find(user => normalized(user.usuario) === professor || normalized(user.email) === professor) : null;
+        if (professor && !teacher) throw new Error(`Linha ${line}: educador não encontrado. Use o usuário ou e-mail de um professor já cadastrado.`);
+        const ano_letivo = row.ano_letivo ? Number(row.ano_letivo) : new Date().getFullYear();
+        if (!Number.isInteger(ano_letivo) || ano_letivo < 2000 || ano_letivo > 2100) throw new Error(`Linha ${line}: informe um ano letivo válido.`);
+
+        return {
+          nome,
+          modalidade: String(row.modalidade || '').trim() || null,
+          professor_id: teacher?.id || null,
+          ano_letivo,
+          dias: schedule(row.dias_horarios, line)
+        };
+      });
+    },
+
+    planRows(rows, classes, existingPlans = []) {
+      const classesByName = new Map((classes || []).map(item => [normalized(item.nome), item]));
+      const existing = new Set((existingPlans || []).map(plan => `${plan.turma_id}|${plan.data_prevista}|${normalized(plan.titulo)}`));
+      const imported = new Set();
+      function dateValue(value, line) {
+        const text = String(value || '').trim();
+        const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+        const iso = br ? `${br[3]}-${br[2]}-${br[1]}` : text;
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+        if (!match) throw new Error(`Linha ${line}: use a data no formato AAAA-MM-DD ou DD/MM/AAAA.`);
+        const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+        if (date.getUTCFullYear() !== Number(match[1]) || date.getUTCMonth() !== Number(match[2]) - 1 || date.getUTCDate() !== Number(match[3])) {
+          throw new Error(`Linha ${line}: informe uma data prevista válida.`);
+        }
+        return iso;
+      }
+      return (rows || []).map(normalizedRow).filter(row => Object.values(row).some(Boolean)).map((row, index) => {
+        const line = index + 2;
+        const turma = classesByName.get(normalized(row.turma));
+        if (!turma) throw new Error(`Linha ${line}: a turma "${row.turma || ''}" não foi encontrada ou não está atribuída a você.`);
+        const titulo = String(row.titulo || '').trim();
+        if (!titulo || titulo.length > 200) throw new Error(`Linha ${line}: informe um título com até 200 caracteres.`);
+        const data_prevista = dateValue(row.data_prevista, line);
+        const key = `${turma.id}|${data_prevista}|${normalized(titulo)}`;
+        if (existing.has(key)) throw new Error(`Linha ${line}: esse planejamento já está cadastrado.`);
+        if (imported.has(key)) throw new Error(`Linha ${line}: esse planejamento aparece mais de uma vez na planilha.`);
+        imported.add(key);
+        return {
+          turma_id: turma.id,
+          titulo,
+          data_prevista,
+          descricao: String(row.descricao || '').trim() || null,
+          status: 'pendente'
+        };
+      });
+    },
+
+    studentRows(rows, classes) {
+      const classesByName = new Map((classes || []).map(item => [normalized(item.nome), item]));
+      return (rows || []).map(normalizedRow).filter(row => Object.values(row).some(Boolean)).map((row, index) => {
+        const line = index + 2;
+        const nome_completo = String(row.nome_completo || '').trim();
+        if (!nome_completo || nome_completo.length > 200) throw new Error(`Linha ${line}: informe o nome completo do estudante com até 200 caracteres.`);
+        const classNames = list(row.turmas);
+        const turmaIds = [...new Set(classNames.map(name => {
+          const turma = classesByName.get(normalized(name));
+          if (!turma) throw new Error(`Linha ${line}: a turma "${name}" não foi encontrada. Cadastre a turma antes da importação.`);
+          return turma.id;
+        }))];
+        const activeText = normalized(row.ativo) || 'sim';
+        if (!['sim', 's', 'yes', 'true', '1', 'nao', 'n', 'no', 'false', '0'].includes(activeText)) {
+          throw new Error(`Linha ${line}: o campo ativo deve conter Sim ou Não.`);
+        }
+        return { nome_completo, ativo: !['nao', 'n', 'no', 'false', '0'].includes(activeText), turmaIds };
+      });
+    }
+  };
+})();

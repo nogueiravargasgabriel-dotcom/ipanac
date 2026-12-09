@@ -1312,6 +1312,126 @@ async function createStudentsBulk() {
   });
 }
 
+async function readSpreadsheetRows(file, sheetName) {
+  if (!file) throw new Error('Selecione uma planilha XLSX ou XLS.');
+  if (file.size > 5 * 1024 * 1024) throw new Error('A planilha deve ter no máximo 5 MB.');
+  if (!window.XLSX) throw new Error('O leitor de planilhas não foi carregado. Verifique sua conexão e tente novamente.');
+  const workbook = window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
+  const sheet = workbook.Sheets[sheetName];
+  if (!sheet) throw new Error(`A aba "${sheetName}" não foi encontrada. Use o modelo XLSX do Orbita.`);
+  return window.XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false, dateNF: 'yyyy-mm-dd' });
+}
+
+async function insertImportedClasses(entries) {
+  if (!entries.length) throw new Error('A aba Turmas não contém cadastros para importar.');
+  const { data: inserted, error } = await db.from('turmas').insert(entries.map(entry => ({
+    nome: entry.nome,
+    modalidade: entry.modalidade,
+    professor_id: entry.professor_id,
+    ano_letivo: entry.ano_letivo
+  }))).select('id,nome');
+  if (error) throw error;
+  if (inserted?.length !== entries.length) {
+    await refreshApplication();
+    throw new Error('Não foi possível confirmar todas as turmas importadas. Revise a lista antes de tentar novamente.');
+  }
+
+  const byName = new Map(inserted.map(item => [item.nome.toLocaleLowerCase('pt-BR'), item.id]));
+  const days = entries.flatMap(entry => {
+    const turmaId = byName.get(entry.nome.toLocaleLowerCase('pt-BR'));
+    return entry.dias.map(day => ({ ...day, turma_id: turmaId }));
+  });
+  if (days.length) {
+    const { error: dayError } = await db.from('turma_dias_aula').insert(days);
+    if (dayError) {
+      await refreshApplication();
+      showMessage(`${inserted.length} turma(s) importada(s), mas os dias não foram salvos: ${dayError.message}. Configure os dias em Editar turma; não repita a importação.`, 'warning');
+      return;
+    }
+  }
+  await refreshApplication();
+  showMessage(`${inserted.length} turma(s) importada(s) com sucesso.`);
+}
+
+async function insertImportedStudents(entries) {
+  if (!entries.length) throw new Error('A aba Estudantes não contém cadastros para importar.');
+  const { data: inserted, error } = await db.from('estudantes').insert(entries.map(entry => ({
+    nome_completo: entry.nome_completo,
+    ativo: entry.ativo
+  }))).select('id');
+  if (error) throw error;
+  if (inserted?.length !== entries.length) {
+    await refreshApplication();
+    throw new Error('Não foi possível confirmar todos os estudantes importados. Revise a lista antes de tentar novamente.');
+  }
+
+  const links = entries.flatMap((entry, index) => entry.turmaIds.map(turma_id => ({
+    estudante_id: inserted[index].id,
+    turma_id
+  })));
+  if (links.length) {
+    const { error: linkError } = await db.from('estudantes_turmas').insert(links);
+    if (linkError) {
+      await refreshApplication();
+      showMessage(`${inserted.length} estudante(s) importado(s), mas os vínculos não foram salvos: ${linkError.message}. Revise os cadastros; não repita a importação.`, 'warning');
+      return;
+    }
+  }
+  await refreshApplication();
+  showMessage(`${inserted.length} estudante(s) importado(s) com sucesso.`);
+}
+
+async function insertImportedPlans(entries) {
+  if (!entries.length) throw new Error('A aba Planejamentos não contém registros para importar.');
+  const { data: inserted, error } = await db.from('planejamentos').insert(entries).select('id');
+  if (error) throw error;
+  if (inserted?.length !== entries.length) {
+    await refreshApplication();
+    throw new Error('Não foi possível confirmar todos os planejamentos importados. Revise a lista antes de tentar novamente.');
+  }
+  await refreshApplication();
+  showMessage(`${inserted.length} planejamento(s) importado(s) como pendente(s).`);
+}
+
+function importSpreadsheet(kind) {
+  if (kind !== 'plans' && !isAdmin()) throw new Error('Apenas o Admin Master pode importar esses cadastros.');
+  const isClass = kind === 'classes';
+  const isStudent = kind === 'students';
+  const sheetName = isClass ? 'Turmas' : isStudent ? 'Estudantes' : 'Planejamentos';
+  const title = isClass ? 'turmas' : isStudent ? 'estudantes' : 'planejamentos';
+  openModal(`Importar ${title} por planilha`, `
+    <div class="spreadsheet-intro">
+      <p>Baixe o modelo, preencha a aba <strong>${sheetName}</strong> e selecione o arquivo. Todos os dados serão validados antes da gravação.</p>
+      <a class="btn btn-secondary spreadsheet-download" href="/downloads/orbita-modelo-importacao.xlsx" download="orbita-modelo-importacao.xlsx">Baixar modelo XLSX</a>
+    </div>
+    <form id="spreadsheetImportForm" class="form-grid">
+      <label class="form-field full-width spreadsheet-file">
+        <span class="form-label">Planilha preenchida</span>
+        <input class="form-control" name="planilha" type="file" accept=".xlsx,.xls" required>
+      </label>
+    </form>
+    <p class="spreadsheet-note">A importação apenas cria cadastros. Ela não altera nem exclui registros existentes.</p>
+  `, async () => {
+    const form = $('#spreadsheetImportForm');
+    if (!form.reportValidity()) return false;
+    const file = new FormData(form).get('planilha');
+    const rows = await readSpreadsheetRows(file, sheetName);
+    if (isClass) {
+      const entries = window.OrbitaImports.classRows(rows, state.users, state.classes);
+      await insertImportedClasses(entries);
+    } else if (isStudent) {
+      const entries = window.OrbitaImports.studentRows(rows, state.classes);
+      await insertImportedStudents(entries);
+    } else {
+      const entries = window.OrbitaImports.planRows(rows, state.classes, state.plans);
+      await insertImportedPlans(entries);
+    }
+    return true;
+  });
+  const saveButton = $('[data-save-modal]');
+  if (saveButton) saveButton.textContent = 'Validar e importar';
+}
+
 async function editStudentClasses(studentId) {
   if (!isAdmin()) {
     throw new Error('Apenas o Admin Master pode alterar turmas.');
@@ -2060,6 +2180,9 @@ for (const [kind, field, allId] of [['classes', 'class', '#selectAllClasses'], [
 }
 bind('#newStudentButton', 'click', () => createStudent().catch(reportError));
 bind('#newStudentsBulkButton', 'click', () => createStudentsBulk().catch(reportError));
+bind('#importClassesButton', 'click', () => importSpreadsheet('classes'));
+bind('#importStudentsButton', 'click', () => importSpreadsheet('students'));
+bind('#importPlansButton', 'click', () => importSpreadsheet('plans'));
 bind('#newPlanButton', 'click', () => createPlan().catch(reportError));
 
 document.addEventListener('click', event => {

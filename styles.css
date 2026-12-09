@@ -1875,3 +1875,11 @@ body.sidebar-collapsed .nav-link { position: relative; }
   #cardWeeklySchedule .card-header-actions { width: 100%; justify-content: flex-start; }
   .daily-schedule-grid .weekly-day-content { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Importação por planilha */
+.spreadsheet-intro { display: grid; gap: 12px; margin-bottom: 20px; }
+.spreadsheet-intro p { margin: 0; color: var(--text-muted); }
+.spreadsheet-download { justify-self: start; text-decoration: none; }
+.spreadsheet-file { padding: 14px; border: 1px dashed var(--border-color); border-radius: var(--radius-md); background: var(--bg-body); }
+.spreadsheet-file input { width: 100%; }
+.spreadsheet-note { margin: 12px 0 0; font-size: 12px; color: var(--text-muted); }
