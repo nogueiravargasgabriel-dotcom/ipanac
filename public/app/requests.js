@@ -1,0 +1,176 @@
+'use strict';
+window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, formatDate, isAdmin, refreshApplication, showMessage, stockAttend }) {
+  let rows = [];
+  let unavailable = false;
+  const filters = { professor: '', turma: '', inicio: '', fim: '', situacao: '' };
+  let view = 'lista';
+  let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  let pendingOnly = false;
+  const labels = { pendente: 'Aguardando coordenação', aprovada: 'Aprovada', aprovada_parcialmente: 'Aprovada parcialmente', recusada: 'Recusada', ajustes_solicitados: 'Ajustes solicitados', cancelada: 'Cancelada', em_atendimento: 'Em atendimento', concluida: 'Concluída' };
+  const tone = status => ['aprovada', 'concluida', 'em_atendimento'].includes(status) ? 'success' : status === 'recusada' ? 'danger' : ['pendente','aprovada_parcialmente','ajustes_solicitados'].includes(status) ? 'warning' : 'neutral';
+  const badge = status => `<span class="badge request-${tone(status)}">${esc(labels[status] || status)}</span>`;
+  const field = (label, name, type = 'text', value = '', extra = '') => `<label class="form-field"><span class="form-label">${label}</span><input class="form-control" name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  const text = (label, name, required = false) => `<label class="form-field full-width"><span class="form-label">${label}</span><textarea class="form-control" name="${name}" ${required ? 'required' : ''}></textarea></label>`;
+  function item() {
+    return `<div class="request-item">${field('Material ou equipamento','nome','text','','required')}${field('Quantidade','quantidade','number','1','min="1" step="1" required')}${field('Unidade de medida','unidade','text','','required')}${field('Especificação','especificacao')}<button class="btn btn-quiet" type="button" data-remove-item aria-label="Remover item" title="Remover item">×</button></div>`;
+  }
+  function conflictList(candidate) {
+    try { return window.OrbitaOperations.reservationConflicts(rows.filter(row => row.categoria === 'espaco'), candidate); } catch { return []; }
+  }
+  function conflictMarkup(candidate) {
+    const conflicts = conflictList(candidate);
+    return conflicts.length ? `<div class="request-warning"><strong>Conflitos de horário</strong><ul>${conflicts.map(row => `<li>${esc(row.espaco)} · ${esc(row.horario_inicio.slice(0,5))}–${esc(row.horario_fim.slice(0,5))} · ${esc(state.plans.find(plan => plan.id === row.planejamento_id)?.titulo || 'Atividade')} · ${badge(row.status)}</li>`).join('')}</ul></div>` : '<p class="text-muted">Nenhum conflito entre as solicitações visíveis. A disponibilidade será confirmada pela coordenação.</p>';
+  }
+  function categoryFields(category, plan) {
+    return `${field('Data de utilização','data_utilizacao','date',plan.data_prevista || '', 'required')}${category === 'materiais' ? `${text('Justificativa pedagógica','justificativa',true)}<div id="requestItems" class="full-width">${item()}</div><button class="btn btn-secondary" type="button" id="addRequestItem">+ Adicionar item</button>` : `${field('Espaço desejado','espaco','text','','required list="requestSpaces"')}<datalist id="requestSpaces">${['Laboratório de informática','Laboratório de ciências','Auditório','Quadra esportiva','Sala maker','Biblioteca'].map(name => `<option value="${name}"></option>`).join('')}</datalist>${field('Horário de início','horario_inicio','time','','required')}${field('Horário de término','horario_fim','time','','required')}${field('Participantes estimados','participantes','number','','min="1" step="1" required')}${text('Descrição da atividade','descricao')}${text('Necessidades adicionais','necessidades_adicionais')}<div id="requestConflicts" class="full-width"></div>`}`;
+  }
+  function create(plan, category = 'materiais') {
+    if (unavailable) {
+      openModal('Solicitações — instalação pendente', `<p>As solicitações ainda não foram ativadas no banco existente.</p>${isAdmin() ? '<a class="btn btn-secondary" href="/downloads/orbita-integracao-2-1.sql" download>Baixar instalação SQL</a>' : '<p>A coordenação precisa concluir a instalação.</p>'}`, async () => true);
+      document.querySelector('[data-save-modal]').hidden = true;
+      return;
+    }
+    openModal(`Solicitar recursos: ${plan.titulo}`, `<p class="text-muted">${esc(state.classes.find(turma => turma.id === plan.turma_id)?.nome || '')} · ${esc(formatDate(plan.data_prevista))}</p><form id="requestForm" class="form-grid"><label class="form-field full-width"><span class="form-label">Categoria</span><select class="form-control" id="requestCategory"><option value="materiais" ${category === 'materiais' ? 'selected' : ''}>Materiais e equipamentos</option><option value="espaco" ${category === 'espaco' ? 'selected' : ''}>Reserva de espaço físico</option></select></label>${categoryFields(category, plan)}</form>`, async () => {
+      const form = document.querySelector('#requestForm');
+      if (!form.reportValidity()) return false;
+      const values = Object.fromEntries(new FormData(form));
+      const input = { ...values, planejamento_id: plan.id };
+      const dados = category === 'materiais' ? window.OrbitaOperations.materialRequest({ ...input, itens: [...document.querySelectorAll('.request-item')].map(row => Object.fromEntries([...row.querySelectorAll('input')].map(input => [input.name,input.value]))) }) : window.OrbitaOperations.spaceRequest(input);
+      const { error } = await db.rpc('orbita_enviar_solicitacao', { dados: { ...dados, categoria: category } });
+      if (error) throw error;
+      await refreshApplication();
+      showMessage('Solicitação enviada à coordenação.', 'success');
+      return true;
+    });
+    document.querySelector('[data-save-modal]').textContent = 'Enviar solicitação';
+    document.querySelector('#requestCategory').addEventListener('change', event => create(plan, event.target.value));
+    const form = document.querySelector('#requestForm');
+    form.addEventListener('click', event => {
+      if (event.target.closest('#addRequestItem')) document.querySelector('#requestItems').insertAdjacentHTML('beforeend',item());
+      const remove = event.target.closest('[data-remove-item]');
+      if (remove && document.querySelectorAll('.request-item').length > 1) remove.closest('.request-item').remove();
+    });
+    if (category === 'espaco') form.addEventListener('input', () => {
+      const values = Object.fromEntries(new FormData(form));
+      document.querySelector('#requestConflicts').innerHTML = values.espaco && values.data_utilizacao && values.horario_inicio && values.horario_fim ? conflictMarkup(values) : '';
+    });
+  }
+  async function detail(id) {
+    const row = rows.find(row => row.id === id);
+    if (!row) throw new Error('Solicitação não encontrada.');
+    const { data: history, error } = await db.from('orbita_solicitacoes_historico').select('status,devolutiva,criado_em').eq('solicitacao_id',id).order('criado_em');
+    if (error) throw error;
+    let stockItems = [];
+    if (row.categoria === 'materiais') {
+      const result = await db.from('orbita_estoque_atendimentos').select('item_indice,quantidade,etapa,retirado_por,atualizado_em').eq('solicitacao_id',id).order('item_indice');
+      if (result.error && !['PGRST205','42P01'].includes(result.error.code)) throw result.error;
+      stockItems = result.data || [];
+    }
+    const next = Object.keys(labels).filter(status => {
+      if (stockItems.length && ['em_atendimento','concluida'].includes(status)) return false;
+      if (stockAttend && row.categoria === 'materiais' && row.status === 'pendente' && ['aprovada','aprovada_parcialmente'].includes(status)) return false;
+      try { return window.OrbitaOperations.assertRequestTransition(row.status,status,'Devolutiva'); } catch { return false; }
+    });
+    const canReply = isAdmin() && next.length > 0;
+    openModal(row.categoria === 'materiais' ? 'Materiais e equipamentos' : `Reserva: ${row.espaco}`, `<div class="request-detail">${badge(row.status)}<p><strong>${esc(state.plans.find(plan => plan.id === row.planejamento_id)?.titulo || '')}</strong> · ${esc(formatDate(row.data_utilizacao))}</p>${row.categoria === 'materiais' ? `<p>${esc(row.justificativa)}</p><ul>${row.itens.map(item => `<li>${esc(item.nome)} — ${esc(item.quantidade)} ${esc(item.unidade)}${item.especificacao ? ` · ${esc(item.especificacao)}` : ''}</li>`).join('')}</ul>` : `<p>${esc(row.horario_inicio.slice(0,5))}–${esc(row.horario_fim.slice(0,5))} · ${esc(row.participantes)} participantes</p><p>${esc(row.descricao || '')}</p><p>${esc(row.necessidades_adicionais || '')}</p>${isAdmin() ? conflictMarkup(row) : ''}`}<p class="request-${tone(row.status)} request-feedback">${esc(row.devolutiva || 'Aguardando devolutiva da coordenação.')}</p>${isAdmin() && stockAttend && row.categoria === 'materiais' ? '<button class="btn btn-secondary" type="button" id="requestStockAttend">Atender no estoque</button>' : ''}${stockItems.length ? `<h3>Atendimento do estoque</h3><ul>${stockItems.map(item => `<li>${esc(row.itens[item.item_indice]?.nome || 'Material')} · ${esc(item.quantidade)} ${esc(row.itens[item.item_indice]?.unidade || '')} · ${esc(({reservada:'Reservado',separada:'Separado',retirada:'Retirado',cancelada:'Cancelado'})[item.etapa] || item.etapa)}${item.retirado_por ? ` · ${esc(item.retirado_por)}` : ''}</li>`).join('')}</ul>` : ''}<h3>Histórico</h3><ol class="request-history">${(history || []).map(entry => `<li>${esc(new Date(entry.criado_em).toLocaleString('pt-BR'))} · ${badge(entry.status)}<p>${esc(entry.devolutiva || '')}</p></li>`).join('')}</ol>${canReply ? `<form id="requestReply" class="form-grid"><label class="form-field full-width"><span class="form-label">Devolutiva da coordenação</span><select class="form-control" name="status">${next.map(status => `<option value="${status}">${esc(labels[status])}</option>`).join('')}</select></label>${text('Observações / motivo','devolutiva')}</form>` : ''}</div>`, async () => {
+      if (!canReply) return true;
+      const values = Object.fromEntries(new FormData(document.querySelector('#requestReply')));
+      window.OrbitaOperations.assertRequestTransition(row.status,values.status,values.devolutiva);
+      if (['aprovada_parcialmente','ajustes_solicitados'].includes(values.status) && !values.devolutiva.trim()) throw new Error('Informe a devolutiva.');
+      const { error } = await db.rpc('orbita_responder_solicitacao',{ solicitacao: row.id, situacao: values.status, resposta: values.devolutiva, status_anterior: row.status });
+      if (error) throw error;
+      await refreshApplication();
+      showMessage('Devolutiva registrada e histórico atualizado.', 'success');
+      return true;
+    });
+    const save = document.querySelector('[data-save-modal]');
+    save.textContent = 'Enviar devolutiva'; save.hidden = !canReply;
+    document.querySelector('#requestStockAttend')?.addEventListener('click', () => stockAttend(id).catch(error => showMessage(error.message,'danger')));
+  }
+  function filteredPlans() {
+    return state.plans.filter(plan => {
+      const turma = state.classes.find(item => item.id === plan.turma_id);
+      const date = String(plan.data_prevista || '').slice(0, 10);
+      return (!filters.professor || turma?.professor_id === filters.professor) &&
+        (!filters.turma || plan.turma_id === filters.turma) &&
+        (!filters.inicio || date >= filters.inicio) && (!filters.fim || date <= filters.fim) &&
+        (!filters.situacao || (filters.situacao.startsWith('plano:') ? plan.status === filters.situacao.slice(6) : rows.some(row => row.planejamento_id === plan.id && row.status === filters.situacao)));
+    }).sort((a,b) => String(a.data_prevista).localeCompare(String(b.data_prevista)));
+  }
+  function mountWorkspace(redraw) {
+    let root = document.querySelector('#planningWorkspace');
+    if (!root) {
+      root = document.createElement('div'); root.id = 'planningWorkspace';
+      document.querySelector('#view-planejamentos > .card').before(root);
+      root.addEventListener('change', event => {
+        const key = event.target.dataset.planFilter;
+        if (key) { filters[key] = event.target.value; redraw(); }
+      });
+      root.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if (button.dataset.planView) view = button.dataset.planView;
+        else if (button.hasAttribute('data-clear-filters')) { Object.keys(filters).forEach(key => filters[key] = ''); pendingOnly = false; }
+        else if (button.hasAttribute('data-pending-only')) pendingOnly = !pendingOnly;
+        else if (button.dataset.monthStep) month = new Date(month.getFullYear(), month.getMonth() + Number(button.dataset.monthStep), 1);
+        else if (button.hasAttribute('data-month-today')) month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        else if (button.dataset.calendarDate) { filters.inicio = button.dataset.calendarDate; filters.fim = button.dataset.calendarDate; view = 'lista'; }
+        else if (button.dataset.requestDetail) { detail(button.dataset.requestDetail).catch(error => showMessage(error.message, 'danger')); return; }
+        else return;
+        redraw();
+      });
+    }
+    const options = (items, value, label, selected) => items.map(item => `<option value="${esc(item[value])}" ${item[value] === selected ? 'selected' : ''}>${esc(item[label])}</option>`).join('');
+    const select = (label, key, choices) => `<label class="form-field"><span class="form-label">${label}</span><select class="form-control" data-plan-filter="${key}"><option value="">Todos</option>${choices}</select></label>`;
+    const plans = filteredPlans();
+    const ids = new Set(plans.map(plan => plan.id));
+    const visibleRows = rows.filter(row => ids.has(row.planejamento_id) && (!filters.situacao || filters.situacao.startsWith('plano:') || row.status === filters.situacao));
+    const pending = visibleRows.filter(row => ['pendente','ajustes_solicitados','aprovada_parcialmente','em_atendimento'].includes(row.status));
+    const displayedRows = pendingOnly ? pending : visibleRows;
+    const start = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
+    const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+    const dateKey = day => `${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    root.innerHTML = `<div class="planning-filters">${select('Professor','professor',options(state.users.filter(user => state.classes.some(turma => turma.professor_id === user.id)),'id','nome',filters.professor))}${select('Turma','turma',options(state.classes,'id','nome',filters.turma))}${field('De','filterStart','date',filters.inicio).replace('name="filterStart"','data-plan-filter="inicio"')}${field('Até','filterEnd','date',filters.fim).replace('name="filterEnd"','data-plan-filter="fim"')}${select('Situação','situacao',Object.entries({ 'plano:pendente':'Planejamento pendente', 'plano:realizado':'Planejamento realizado', ...labels }).map(([key,label]) => `<option value="${key}" ${filters.situacao === key ? 'selected' : ''}>${esc(label)}</option>`).join(''))}<button class="btn btn-quiet" type="button" data-clear-filters>Limpar filtros</button></div>
+      <div class="planning-toolbar"><div class="period-filter-tabs" role="group" aria-label="Visualização dos planejamentos">${[['lista','Lista'],['calendario','Calendário']].map(([key,label]) => `<button class="period-tab ${view === key ? 'active' : ''}" type="button" data-plan-view="${key}" aria-pressed="${view === key}">${label}</button>`).join('')}</div><span class="text-muted" role="status">${plans.length} planejamento${plans.length === 1 ? '' : 's'}</span></div>
+      ${view === 'calendario' ? `<section class="planning-calendar" aria-label="Calendário de planejamentos"><div class="planning-toolbar"><button class="btn btn-secondary" type="button" data-month-step="-1" aria-label="Mês anterior" title="Mês anterior">‹</button><h3>${esc(month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}))}</h3><div><button class="btn btn-quiet" type="button" data-month-today>Hoje</button><button class="btn btn-secondary" type="button" data-month-step="1" aria-label="Próximo mês" title="Próximo mês">›</button></div></div><div class="planning-calendar-grid">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day => `<span class="calendar-weekday">${day}</span>`).join('')}${Array.from({length:start},() => '<span aria-hidden="true"></span>').join('')}${Array.from({length:days},(_,index) => { const date = dateKey(index+1); const entries = plans.filter(plan => String(plan.data_prevista).slice(0,10) === date); return `<button class="btn btn-quiet calendar-day ${entries.length ? 'has-plans' : ''}" type="button" data-calendar-date="${date}" aria-label="${esc(formatDate(date))}, ${entries.length} planejamentos"><strong>${index+1}</strong>${entries.length ? `<span>${entries.length} <span class="calendar-long-label">atividade${entries.length === 1 ? '' : 's'}</span></span><span class="calendar-long-label">${esc(entries[0].titulo)}</span>` : ''}</button>`; }).join('')}</div></section>` : ''}
+      <section class="planning-requests" aria-label="Solicitações dos planejamentos"><div class="planning-toolbar"><h3>Solicitações</h3><button class="btn btn-secondary" type="button" data-pending-only aria-pressed="${pendingOnly}">Pendências <span class="badge request-warning">${pending.length}</span></button></div>${unavailable ? '<p class="request-warning">Solicitações aguardam instalação pela coordenação.</p>' : displayedRows.length ? `<div class="planning-request-list">${displayedRows.map(row => { const plan = state.plans.find(item => item.id === row.planejamento_id); const turma = state.classes.find(item => item.id === plan?.turma_id); return `<button class="btn btn-quiet planning-request-row" type="button" data-request-detail="${esc(row.id)}"><span><strong>${esc(plan?.titulo || '')}</strong><span class="table-secondary-text">${esc(turma?.nome || '')} · ${esc(formatDate(row.data_utilizacao))} · ${esc(row.categoria === 'materiais' ? 'Materiais' : row.espaco)}</span></span>${badge(row.status)}</button>`; }).join('')}</div>` : '<p class="text-muted">Nenhuma solicitação para os filtros selecionados.</p>'}</section>`;
+    document.querySelector('#plansBody').closest('article').hidden = view !== 'lista';
+  }
+  return {
+    filteredPlans, mountWorkspace,
+    materialFields: () => categoryFields('materiais', { data_prevista: '' }),
+    bindMaterialItems(form) {
+      form.addEventListener('click', event => {
+        if (event.target.closest('#addRequestItem')) form.querySelector('#requestItems').insertAdjacentHTML('beforeend', item());
+        const remove = event.target.closest('[data-remove-item]');
+        if (remove && form.querySelectorAll('.request-item').length > 1) remove.closest('.request-item').remove();
+      });
+    },
+    readMaterials(form) {
+      return window.OrbitaOperations.materialRequest({
+        planejamento_id: 'novo-planejamento',
+        data_utilizacao: form.querySelector('[name="data_utilizacao"]').value,
+        justificativa: form.querySelector('[name="justificativa"]').value,
+        itens: [...form.querySelectorAll('.request-item')].map(row => Object.fromEntries([...row.querySelectorAll('input')].map(input => [input.name, input.value])))
+      });
+    },
+    async load(plans) {
+      rows = []; unavailable = false;
+      if (!plans.length) return;
+      const { data, error } = await db.from('orbita_solicitacoes').select('*').in('planejamento_id',plans.map(plan => plan.id)).order('criado_em');
+      if (error) {
+        if (['PGRST205','42P01'].includes(error.code)) { unavailable = true; return; }
+        throw error;
+      }
+      rows = data || [];
+    },
+    summary(plan) {
+      return `<div class="request-summary">${rows.filter(row => row.planejamento_id === plan.id).map(row => `<button class="btn btn-quiet request-summary-button" type="button" data-request-detail="${esc(row.id)}">${esc(row.categoria === 'materiais' ? 'Materiais' : row.espaco)} · ${badge(row.status)}${row.devolutiva ? `<span class="table-secondary-text">${esc(row.devolutiva)}</span>` : ''}</button>`).join('')}</div>`;
+    },
+    create(planId) {
+      const plan = state.plans.find(plan => plan.id === planId);
+      if (!plan) throw new Error('Planejamento não encontrado.');
+      create(plan);
+    }, detail
+  };
+};
