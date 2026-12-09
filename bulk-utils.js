@@ -17,6 +17,6 @@ window.IPANACBulk = {
     return classDays.filter(item => Number(item.dia_semana) === Number(day) && item.ativo !== false)
       .map(item => ({ item, turma: classes.find(turma => turma.id === item.turma_id) }))
       .filter(entry => entry.turma)
-      .sort((a, b) => String(a.item.horario || '99').localeCompare(String(a.item.horario || '99')) || a.turma.nome.localeCompare(b.turma.nome, 'pt-BR'));
+      .sort((a, b) => String(a.item.horario || '99').localeCompare(String(b.item.horario || '99')) || a.turma.nome.localeCompare(b.turma.nome, 'pt-BR'));
   }
 };
