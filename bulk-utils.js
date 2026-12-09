@@ -1,6 +1,6 @@
 'use strict';
 
-window.IPANACBulk = {
+window.OrbitaBulk = {
   classNames(text) {
     const names = String(text).split(/\r?\n/).map(name => name.trim()).filter(Boolean);
     if (!names.length) throw new Error('Informe ao menos uma turma.');
@@ -331,3 +331,5 @@ window.IPANACBulk = {
     }
   };
 })();
+// Apelido antigo: mantém funcionando qualquer código que ainda use o nome anterior.
+window.IPANACBulk = window.OrbitaBulk;

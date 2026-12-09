@@ -565,7 +565,7 @@ function renderWeeklySchedule() {
     button.setAttribute('aria-pressed', String(button.dataset.scheduleMode === state.scheduleMode));
   });
   root.innerHTML = `<div class="weekly-schedule-grid ${state.scheduleMode === 'day' ? 'daily-schedule-grid' : ''}">${scheduleDays().map(day => {
-    const entries = window.IPANACBulk.scheduleEntries(state.classes, state.classDays, day.value);
+    const entries = window.OrbitaBulk.scheduleEntries(state.classes, state.classDays, day.value);
     return `<div class="weekly-day-column">
       <div class="weekly-day-header"><strong>${escapeHtml(day.label)}</strong><span class="badge badge-class-day">${entries.length} turma${entries.length === 1 ? '' : 's'}</span></div>
       <div class="weekly-day-content">${entries.length ? entries.map(({ item, turma }) => `
@@ -603,7 +603,7 @@ async function downloadScheduleJpeg() {
       return lines;
     };
     ctx.font = '18px Arial';
-    const columns = days.map(day => ({ day, cards: window.IPANACBulk.scheduleEntries(state.classes, state.classDays, day.value).map(({item, turma}) => {
+    const columns = days.map(day => ({ day, cards: window.OrbitaBulk.scheduleEntries(state.classes, state.classDays, day.value).map(({item, turma}) => {
       const details = [turma.nome, turma.modalidade || 'Sem modalidade', item.horario || 'Horário não informado', teacherName(turma.professor_id), `${studentIdsInClass(turma.id).filter(id => state.students.some(student => student.id === id && student.ativo)).length} estudantes ativos · ${turma.ano_letivo ?? '—'}`];
       return details.map(text => wrap(text, columnWidth - 48));
     }) }));
@@ -614,7 +614,7 @@ async function downloadScheduleJpeg() {
     ctx.scale(2, 2);
     ctx.fillStyle = color('--bg-surface'); ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = color('--primary-navy'); ctx.font = 'bold 30px Arial';
-    ctx.fillText('IPANAC — Grade de atividades', padding, 48);
+    ctx.fillText('Orbita — Grade de atividades', padding, 48);
     ctx.font = '18px Arial'; ctx.fillStyle = color('--text-muted');
     ctx.fillText(state.scheduleMode === 'week' ? 'Semana' : weekdayName(state.scheduleDay), padding, 80);
     columns.forEach(({day, cards}, index) => {
@@ -641,7 +641,7 @@ async function downloadScheduleJpeg() {
     if (!blob) throw new Error('A grade é grande demais para gerar uma imagem neste navegador. Tente a visualização diária.');
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url;
-    link.download = `IPANAC-grade-${state.scheduleMode === 'week' ? 'semanal' : 'dia-' + state.scheduleDay}.jpg`;
+    link.download = `orbita-grade-${state.scheduleMode === 'week' ? 'semanal' : 'dia-' + state.scheduleDay}.jpg`;
     link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   } finally { button.disabled = false; }
 }
@@ -1527,7 +1527,7 @@ function updateBulkSelection(kind) {
   const field = isClass ? 'class' : 'student';
   const checks = $$(`[data-select-${field}]`);
   const visibleIds = checks.map(check => isClass ? check.dataset.selectClass : check.dataset.selectStudent);
-  const visibleSelected = window.IPANACBulk.visibleSelection(selected, visibleIds);
+  const visibleSelected = window.OrbitaBulk.visibleSelection(selected, visibleIds);
   // Selection is always scoped to the current visible list.
   selected.clear(); visibleSelected.forEach(id => selected.add(id));
   const all = $(isClass ? '#selectAllClasses' : '#selectAllStudents');
@@ -1635,7 +1635,7 @@ async function createClass(bulk = false) {
     if (!form.reportValidity()) return false;
 
     const values = new FormData(form);
-    const names = window.IPANACBulk.classNames(values.get('nome'));
+    const names = window.OrbitaBulk.classNames(values.get('nome'));
     const rows = names.map(nome => ({
       nome,
       modalidade: String(values.get('modalidade') || '').trim() || null,
