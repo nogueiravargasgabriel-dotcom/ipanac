@@ -103,3 +103,24 @@ body * { letter-spacing: 0; }
 #planMaterials { grid-column: 1 / -1; width: 100%; }
 #planMaterials > .full-width { grid-column: 1 / -1; }
 #planForm .form-field > span:has(input[type="checkbox"]) { background: var(--cosmic-surface); }
+.planning-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; align-items: end; }
+.planning-filters .form-control { width: 100%; min-width: 0; }
+.planning-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+.planning-toolbar h3 { margin: 0; font-family: var(--font-body); font-size: 18px; }
+.planning-requests { padding: 4px 0 20px; border-bottom: 1px solid var(--border-color); margin-bottom: 20px; }
+.planning-request-row { display: flex; width: 100%; justify-content: space-between; gap: 12px; white-space: normal; text-align: left; padding: 12px 0; border-bottom: 1px solid var(--border-color); }
+.planning-request-row > span { min-width: 0; overflow-wrap: anywhere; }
+.planning-request-row .badge { flex-shrink: 0; }
+.planning-calendar { padding-bottom: 20px; }
+.planning-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.calendar-weekday { text-align: center; color: var(--text-muted); font-size: 12px; padding: 8px 0; }
+.calendar-day { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; min-width: 0; height: 104px; padding: 8px; border: 1px solid var(--border-color); white-space: normal; overflow: hidden; }
+.calendar-day span { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.calendar-day.has-plans { background: var(--cosmic-hover); color: var(--cosmic-primary); }
+.calendar-day:focus-visible { outline: 2px solid var(--cosmic-primary); outline-offset: 1px; }
+@media (max-width: 600px) {
+  .planning-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .planning-request-row { flex-wrap: wrap; }
+  .calendar-day { height: 66px; padding: 4px; }
+  .calendar-long-label { display: none; }
+}

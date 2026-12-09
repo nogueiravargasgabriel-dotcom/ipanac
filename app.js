@@ -8,7 +8,7 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const requestsReady = new Promise((resolve, reject) => {
   const script = document.createElement('script');
   script.src = new URL('requests.js', document.baseURI).href;
-  script.onload = () => resolve(window.OrbitaRequests({ db, state, escapeHtml, openModal, formatDate, isAdmin, refreshApplication }));
+  script.onload = () => resolve(window.OrbitaRequests({ db, state, escapeHtml, openModal, formatDate, isAdmin, refreshApplication, showMessage }));
   script.onerror = () => reject(new Error('Não foi possível carregar as solicitações.'));
   document.head.append(script);
 });
@@ -1013,9 +1013,11 @@ async function renderPlans() {
   if (!$('#plansBody')) return;
   const requests = await requestsReady;
   await requests.load(state.plans);
-
-  $('#plansBody').innerHTML = state.plans.length
-    ? state.plans.map(plan => `
+  const draw = () => {
+  requests.mountWorkspace(draw);
+  const plans = requests.filteredPlans();
+  $('#plansBody').innerHTML = plans.length
+    ? plans.map(plan => `
         <tr>
           <td>${escapeHtml(formatDate(plan.data_prevista))}</td>
           <td>${escapeHtml(className(plan.turma_id))}</td>
@@ -1037,7 +1039,9 @@ async function renderPlans() {
           </td>
         </tr>
       `).join('')
-    : '<tr><td colspan="5"><div class="empty-state">Nenhum planejamento cadastrado.</div></td></tr>';
+    : '<tr><td colspan="5"><div class="empty-state">Nenhum planejamento para os filtros selecionados.</div></td></tr>';
+  };
+  draw();
 
   const button = $('#newPlanButton');
   if (button) button.hidden = false;
@@ -1897,6 +1901,7 @@ async function createPlan() {
     }
 
     await refreshApplication();
+    showMessage(materiais ? 'Planejamento salvo e materiais solicitados.' : 'Planejamento salvo.', 'success');
     return true;
   });
   const form = $('#planForm');

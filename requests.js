@@ -1,7 +1,11 @@
 'use strict';
-window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, formatDate, isAdmin, refreshApplication }) {
+window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, formatDate, isAdmin, refreshApplication, showMessage }) {
   let rows = [];
   let unavailable = false;
+  const filters = { professor: '', turma: '', inicio: '', fim: '', situacao: '' };
+  let view = 'lista';
+  let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  let pendingOnly = false;
   const labels = { pendente: 'Aguardando coordenação', aprovada: 'Aprovada', aprovada_parcialmente: 'Aprovada parcialmente', recusada: 'Recusada', ajustes_solicitados: 'Ajustes solicitados', cancelada: 'Cancelada', em_atendimento: 'Em atendimento', concluida: 'Concluída' };
   const tone = status => ['aprovada', 'concluida', 'em_atendimento'].includes(status) ? 'success' : status === 'recusada' ? 'danger' : ['pendente','aprovada_parcialmente','ajustes_solicitados'].includes(status) ? 'warning' : 'neutral';
   const badge = status => `<span class="badge request-${tone(status)}">${esc(labels[status] || status)}</span>`;
@@ -35,6 +39,7 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
       const { error } = await db.rpc('orbita_enviar_solicitacao', { dados: { ...dados, categoria: category } });
       if (error) throw error;
       await refreshApplication();
+      showMessage('Solicitação enviada à coordenação.', 'success');
       return true;
     });
     document.querySelector('[data-save-modal]').textContent = 'Enviar solicitação';
@@ -67,12 +72,63 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
       const { error } = await db.rpc('orbita_responder_solicitacao',{ solicitacao: row.id, situacao: values.status, resposta: values.devolutiva, status_anterior: row.status });
       if (error) throw error;
       await refreshApplication();
+      showMessage('Devolutiva registrada e histórico atualizado.', 'success');
       return true;
     });
     const save = document.querySelector('[data-save-modal]');
     save.textContent = 'Enviar devolutiva'; save.hidden = !canReply;
   }
+  function filteredPlans() {
+    return state.plans.filter(plan => {
+      const turma = state.classes.find(item => item.id === plan.turma_id);
+      const date = String(plan.data_prevista || '').slice(0, 10);
+      return (!filters.professor || turma?.professor_id === filters.professor) &&
+        (!filters.turma || plan.turma_id === filters.turma) &&
+        (!filters.inicio || date >= filters.inicio) && (!filters.fim || date <= filters.fim) &&
+        (!filters.situacao || (filters.situacao.startsWith('plano:') ? plan.status === filters.situacao.slice(6) : rows.some(row => row.planejamento_id === plan.id && row.status === filters.situacao)));
+    }).sort((a,b) => String(a.data_prevista).localeCompare(String(b.data_prevista)));
+  }
+  function mountWorkspace(redraw) {
+    let root = document.querySelector('#planningWorkspace');
+    if (!root) {
+      root = document.createElement('div'); root.id = 'planningWorkspace';
+      document.querySelector('#view-planejamentos > .card').before(root);
+      root.addEventListener('change', event => {
+        const key = event.target.dataset.planFilter;
+        if (key) { filters[key] = event.target.value; redraw(); }
+      });
+      root.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if (button.dataset.planView) view = button.dataset.planView;
+        else if (button.hasAttribute('data-clear-filters')) { Object.keys(filters).forEach(key => filters[key] = ''); pendingOnly = false; }
+        else if (button.hasAttribute('data-pending-only')) pendingOnly = !pendingOnly;
+        else if (button.dataset.monthStep) month = new Date(month.getFullYear(), month.getMonth() + Number(button.dataset.monthStep), 1);
+        else if (button.hasAttribute('data-month-today')) month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        else if (button.dataset.calendarDate) { filters.inicio = button.dataset.calendarDate; filters.fim = button.dataset.calendarDate; view = 'lista'; }
+        else if (button.dataset.requestDetail) { detail(button.dataset.requestDetail).catch(error => showMessage(error.message, 'danger')); return; }
+        else return;
+        redraw();
+      });
+    }
+    const options = (items, value, label, selected) => items.map(item => `<option value="${esc(item[value])}" ${item[value] === selected ? 'selected' : ''}>${esc(item[label])}</option>`).join('');
+    const select = (label, key, choices) => `<label class="form-field"><span class="form-label">${label}</span><select class="form-control" data-plan-filter="${key}"><option value="">Todos</option>${choices}</select></label>`;
+    const plans = filteredPlans();
+    const ids = new Set(plans.map(plan => plan.id));
+    const visibleRows = rows.filter(row => ids.has(row.planejamento_id) && (!filters.situacao || filters.situacao.startsWith('plano:') || row.status === filters.situacao));
+    const pending = visibleRows.filter(row => ['pendente','ajustes_solicitados','aprovada_parcialmente','em_atendimento'].includes(row.status));
+    const displayedRows = pendingOnly ? pending : visibleRows;
+    const start = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
+    const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+    const dateKey = day => `${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    root.innerHTML = `<div class="planning-filters">${select('Professor','professor',options(state.users.filter(user => state.classes.some(turma => turma.professor_id === user.id)),'id','nome',filters.professor))}${select('Turma','turma',options(state.classes,'id','nome',filters.turma))}${field('De','filterStart','date',filters.inicio).replace('name="filterStart"','data-plan-filter="inicio"')}${field('Até','filterEnd','date',filters.fim).replace('name="filterEnd"','data-plan-filter="fim"')}${select('Situação','situacao',Object.entries({ 'plano:pendente':'Planejamento pendente', 'plano:realizado':'Planejamento realizado', ...labels }).map(([key,label]) => `<option value="${key}" ${filters.situacao === key ? 'selected' : ''}>${esc(label)}</option>`).join(''))}<button class="btn btn-quiet" type="button" data-clear-filters>Limpar filtros</button></div>
+      <div class="planning-toolbar"><div class="period-filter-tabs" role="group" aria-label="Visualização dos planejamentos">${[['lista','Lista'],['calendario','Calendário']].map(([key,label]) => `<button class="period-tab ${view === key ? 'active' : ''}" type="button" data-plan-view="${key}" aria-pressed="${view === key}">${label}</button>`).join('')}</div><span class="text-muted" role="status">${plans.length} planejamento${plans.length === 1 ? '' : 's'}</span></div>
+      ${view === 'calendario' ? `<section class="planning-calendar" aria-label="Calendário de planejamentos"><div class="planning-toolbar"><button class="btn btn-secondary" type="button" data-month-step="-1" aria-label="Mês anterior" title="Mês anterior">‹</button><h3>${esc(month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}))}</h3><div><button class="btn btn-quiet" type="button" data-month-today>Hoje</button><button class="btn btn-secondary" type="button" data-month-step="1" aria-label="Próximo mês" title="Próximo mês">›</button></div></div><div class="planning-calendar-grid">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day => `<span class="calendar-weekday">${day}</span>`).join('')}${Array.from({length:start},() => '<span aria-hidden="true"></span>').join('')}${Array.from({length:days},(_,index) => { const date = dateKey(index+1); const entries = plans.filter(plan => String(plan.data_prevista).slice(0,10) === date); return `<button class="btn btn-quiet calendar-day ${entries.length ? 'has-plans' : ''}" type="button" data-calendar-date="${date}" aria-label="${esc(formatDate(date))}, ${entries.length} planejamentos"><strong>${index+1}</strong>${entries.length ? `<span>${entries.length} <span class="calendar-long-label">atividade${entries.length === 1 ? '' : 's'}</span></span><span class="calendar-long-label">${esc(entries[0].titulo)}</span>` : ''}</button>`; }).join('')}</div></section>` : ''}
+      <section class="planning-requests" aria-label="Solicitações dos planejamentos"><div class="planning-toolbar"><h3>Solicitações</h3><button class="btn btn-secondary" type="button" data-pending-only aria-pressed="${pendingOnly}">Pendências <span class="badge request-warning">${pending.length}</span></button></div>${unavailable ? '<p class="request-warning">Solicitações aguardam instalação pela coordenação.</p>' : displayedRows.length ? `<div class="planning-request-list">${displayedRows.map(row => { const plan = state.plans.find(item => item.id === row.planejamento_id); const turma = state.classes.find(item => item.id === plan?.turma_id); return `<button class="btn btn-quiet planning-request-row" type="button" data-request-detail="${esc(row.id)}"><span><strong>${esc(plan?.titulo || '')}</strong><span class="table-secondary-text">${esc(turma?.nome || '')} · ${esc(formatDate(row.data_utilizacao))} · ${esc(row.categoria === 'materiais' ? 'Materiais' : row.espaco)}</span></span>${badge(row.status)}</button>`; }).join('')}</div>` : '<p class="text-muted">Nenhuma solicitação para os filtros selecionados.</p>'}</section>`;
+    document.querySelector('#plansBody').closest('article').hidden = view !== 'lista';
+  }
   return {
+    filteredPlans, mountWorkspace,
     materialFields: () => categoryFields('materiais', { data_prevista: '' }),
     bindMaterialItems(form) {
       form.addEventListener('click', event => {
