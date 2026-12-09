@@ -13,6 +13,11 @@ window.OrbitaBulk = {
   visibleSelection(selected, visibleIds) {
     return visibleIds.filter(id => selected.has(id));
   },
+  professorScheduleDays(weekdays,classDays,classes,userId) {
+    const own = new Set(classes.filter(turma => turma.professor_id === userId).map(turma => turma.id));
+    const days = new Set(classDays.filter(day => day.ativo !== false && own.has(day.turma_id)).map(day => Number(day.dia_semana)));
+    return weekdays.filter(day => days.has(day.value));
+  },
   scheduleEntries(classes, classDays, day) {
     return classDays.filter(item => Number(item.dia_semana) === Number(day) && item.ativo !== false)
       .map(item => ({ item, turma: classes.find(turma => turma.id === item.turma_id) }))
@@ -295,8 +300,11 @@ window.OrbitaBulk = {
         const ano_letivo = row.ano_letivo ? Number(row.ano_letivo) : new Date().getFullYear();
         if (!Number.isInteger(ano_letivo) || ano_letivo < 2000 || ano_letivo > 2100) throw new Error(`Linha ${line}: informe um ano letivo válido.`);
 
+        const extra = normalized(row.extraclasse) || 'nao';
+        if (!['sim','nao','true','false','1','0'].includes(extra)) throw new Error(`Linha ${line}: extraclasse deve ser Sim ou Não.`);
         return {
           nome,
+          extraclasse: ['sim','true','1'].includes(extra),
           modalidade: String(row.modalidade || '').trim() || null,
           professor_id: teacher?.id || null,
           ano_letivo,

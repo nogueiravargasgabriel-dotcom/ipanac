@@ -13,6 +13,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <script src="bulk-utils.js" defer></script>
+  <script src="vendor/fflate.js" defer></script>
+  <script src="academics-utils.js" defer></script>
+  <script src="academic-template.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -92,6 +95,8 @@
         <a class="nav-link" href="#calendario" data-view="calendario">
           <span class="nav-icon nav-icon-calendar" aria-hidden="true"><span></span></span>Calendário Institucional
         </a>
+        <a class="nav-link" href="#agenda" data-view="agenda"><span class="nav-icon nav-icon-calendar" aria-hidden="true"></span>Agenda e avaliações</a>
+        <a class="nav-link" href="#reprografia" data-view="reprografia" hidden><span class="nav-icon nav-icon-plans" aria-hidden="true"></span>Reprografia</a>
         <a class="nav-link admin-only" href="#estudantes" data-view="estudantes" hidden>
           <span class="nav-icon nav-icon-students" aria-hidden="true"><span></span></span>Estudantes
         </a>
@@ -414,6 +419,17 @@
             <button id="newCalendarEventButton" class="btn btn-primary admin-only" type="button" hidden>Novo evento</button>
           </header>
           <div id="calendarWorkspace"></div>
+        </section>
+
+        <section id="view-agenda" class="spa-view" hidden>
+          <header class="page-header"><div><h2 class="page-title">Agenda e avaliações</h2></div><div class="student-actions">
+            <button id="newAcademicLessonButton" class="btn btn-primary admin-only" type="button" hidden>＋ Cadastrar aula</button>
+            <button id="importAcademicScheduleButton" class="btn btn-secondary admin-only" type="button" hidden>Importar XLSX</button>
+            <button id="activateAcademicStorageButton" class="btn btn-secondary admin-only" type="button" hidden>Ativar armazenamento</button>
+          </div></header><div id="academicWorkspace"></div>
+        </section>
+        <section id="view-reprografia" class="spa-view" hidden>
+          <header class="page-header"><div><h2 class="page-title">Reprografia</h2></div></header><div id="reprographyWorkspace"></div>
         </section>
 
         <section id="view-estoque" class="spa-view" hidden>

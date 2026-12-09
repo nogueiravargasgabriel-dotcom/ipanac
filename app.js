@@ -5,6 +5,14 @@ const SUPABASE_ANON_KEY = 'sb_publishable_GyS2P9k07rKFr7rWJOzWIQ_LOACEUZz';
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+const academicReady = new Promise((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = new URL('academics.js', document.baseURI).href;
+  script.onload = () => resolve(window.OrbitaAcademics({db,state,escapeHtml,openModal,formatDate,isAdmin,refreshApplication,showMessage}));
+  script.onerror = () => reject(new Error('Não foi possível carregar agenda e avaliações.'));
+  document.head.append(script);
+});
+
 const inventoryReady = new Promise((resolve, reject) => {
   const rules = document.createElement('script');
   rules.src = new URL('inventory-utils.js', document.baseURI).href;
@@ -58,6 +66,7 @@ const STATUS = {
 
 const state = {
   user: null,
+  accessRole: null,
   selectedClasses: new Set(),
   selectedStudents: new Set(),
   scheduleMode: 'week',
@@ -96,7 +105,7 @@ function todayLocal() {
 }
 
 function isAdmin() {
-  return state.user?.role === 'admin';
+  return (state.accessRole || state.user?.role) === 'admin';
 }
 
 function showMessage(message, type = 'info') {
@@ -259,8 +268,9 @@ async function login(usuario, senha) {
   }
 }
 
-function enterApplication(profile) {
+async function enterApplication(profile) {
   state.user = profile;
+  state.accessRole = await (await academicReady).role(profile);
 
   const loginView = $('#loginView');
   const appView = $('#appView');
@@ -269,7 +279,7 @@ function enterApplication(profile) {
   if (appView) appView.hidden = false;
 
   if ($('#userName')) $('#userName').textContent = profile.nome || profile.usuario || 'Usuário';
-  if ($('#userRole')) $('#userRole').textContent = isAdmin() ? 'Admin Master' : 'Professor';
+  if ($('#userRole')) $('#userRole').textContent = isAdmin() ? 'Admin Master' : state.accessRole === 'reprografia' ? 'Reprografia' : 'Professor';
   if ($('#userAvatar')) {
     $('#userAvatar').textContent =
       (profile.nome || profile.usuario || 'N').trim().charAt(0).toUpperCase();
@@ -283,6 +293,12 @@ function enterApplication(profile) {
     element.hidden = !isAdmin();
   });
 
+  const repro = state.accessRole === 'reprografia';
+  $$('#sideNav [data-view]').forEach(link => {
+    if (link.dataset.view === 'reprografia') link.hidden = !repro;
+    else if (repro) link.hidden = true;
+  });
+  navigate(repro ? 'reprografia' : 'dashboard');
   loadApplication().catch(error => {
     reportError(error, 'Não foi possível carregar os dados.');
   });
@@ -297,6 +313,7 @@ async function logout() {
   if (error) throw error;
 
   state.user = null;
+  state.accessRole = null;
   state.selectedClasses.clear();
   state.selectedStudents.clear();
 
@@ -306,12 +323,20 @@ async function logout() {
 }
 
 async function loadBaseData() {
+  const academic = await academicReady;
+  await academic.load();
+  if (state.accessRole === 'reprografia') {
+    state.classes = []; state.users = [state.user]; state.students = []; state.studentClasses = [];
+    state.plans = []; state.lessons = []; state.attendance = []; state.classDays = [];
+    return;
+  }
   let classQuery = db
     .from('turmas')
-    .select('id,nome,modalidade,professor_id,ano_letivo');
+    .select('id,nome,modalidade,professor_id,ano_letivo,extraclasse');
 
   if (!isAdmin()) {
-    classQuery = classQuery.eq('professor_id', state.user.id);
+    const assigned = [...new Set(academic.lessons().filter(a => a.professor_id === state.user.id && a.situacao === 'ativo').map(a => a.turma_id))];
+    classQuery = assigned.length ? classQuery.or(`professor_id.eq.${state.user.id},id.in.(${assigned.join(',')})`) : classQuery.eq('professor_id', state.user.id);
   }
 
   state.classes = await queryOrThrow(classQuery.order('nome'));
@@ -339,6 +364,8 @@ async function loadBaseData() {
     return;
   }
 
+  let diaryQuery = db.from('aulas_diario').select('id,turma_id,professor_id,planejamento_id,data_aula,conteudo_ministrado').in('turma_id',classIds);
+  if (!isAdmin()) diaryQuery = diaryQuery.eq('professor_id',state.user.id);
   const [studentLinks, plans, lessons, classDays] = await Promise.all([
     queryOrThrow(
       db.from('estudantes_turmas')
@@ -351,12 +378,7 @@ async function loadBaseData() {
         .in('turma_id', classIds)
         .order('data_prevista', { ascending: false })
     ),
-    queryOrThrow(
-      db.from('aulas_diario')
-        .select('id,turma_id,professor_id,planejamento_id,data_aula,conteudo_ministrado')
-        .in('turma_id', classIds)
-        .order('data_aula', { ascending: false })
-    ),
+    queryOrThrow(diaryQuery.order('data_aula', { ascending: false })),
     queryOrThrow(
       db.from('turma_dias_aula')
         .select('id,turma_id,dia_semana,horario,ativo')
@@ -452,6 +474,7 @@ function populateClassSelects() {
 
 async function loadApplication() {
   await loadBaseData();
+  if (state.accessRole === 'reprografia') { (await academicReady).mount(); return; }
   populateClassSelects();
 
   await Promise.all([
@@ -459,6 +482,7 @@ async function loadApplication() {
     renderPlans(),
     renderCalendar(),
     inventoryReady.then(api => api.mount()),
+    academicReady.then(api => api.mount()),
     renderStudents(),
     renderClasses(),
     renderUsers()
@@ -473,6 +497,7 @@ async function loadApplication() {
 
 async function refreshApplication() {
   await loadBaseData();
+  if (state.accessRole === 'reprografia') { (await academicReady).mount(); return; }
   populateClassSelects();
 
   await Promise.all([
@@ -480,6 +505,7 @@ async function refreshApplication() {
     renderPlans(),
     renderCalendar(),
     inventoryReady.then(api => api.mount()),
+    academicReady.then(api => api.mount()),
     renderStudents(),
     renderClasses(),
     renderUsers()
@@ -586,12 +612,17 @@ function renderPendingAttendanceAlerts() {
 }
 
 function scheduleDays() {
-  return state.scheduleMode === 'day' ? WEEKDAYS.filter(day => day.value === state.scheduleDay) : WEEKDAYS;
+  const days = isAdmin() ? WEEKDAYS : window.OrbitaBulk.professorScheduleDays(WEEKDAYS,state.classDays,state.classes,state.user?.id);
+  if (!days.some(day => day.value === state.scheduleDay)) state.scheduleDay = days[0]?.value ?? 0;
+  return state.scheduleMode === 'day' ? days.filter(day => day.value === state.scheduleDay) : days;
 }
 
 function renderWeeklySchedule() {
   const root = $('#weeklyScheduleCard');
   if (!root) return;
+  const allowedDays = isAdmin() ? WEEKDAYS : window.OrbitaBulk.professorScheduleDays(WEEKDAYS,state.classDays,state.classes,state.user?.id);
+  $('#scheduleDay').innerHTML = allowedDays.map(day => `<option value="${day.value}">${escapeHtml(day.label)}</option>`).join('');
+  scheduleDays();
   $('#scheduleDay').hidden = state.scheduleMode !== 'day';
   $('#scheduleDay').value = String(state.scheduleDay);
   $$('[data-schedule-mode]').forEach(button => {
@@ -599,7 +630,7 @@ function renderWeeklySchedule() {
     button.setAttribute('aria-pressed', String(button.dataset.scheduleMode === state.scheduleMode));
   });
   root.innerHTML = `<div class="weekly-schedule-grid ${state.scheduleMode === 'day' ? 'daily-schedule-grid' : ''}">${scheduleDays().map(day => {
-    const entries = window.OrbitaBulk.scheduleEntries(state.classes, state.classDays, day.value);
+    const entries = window.OrbitaBulk.scheduleEntries(state.classes, isAdmin() ? state.classDays : state.classDays.filter(item => state.classes.some(c => c.id === item.turma_id && c.professor_id === state.user?.id)), day.value);
     return `<div class="weekly-day-column">
       <div class="weekly-day-header"><strong>${escapeHtml(day.label)}</strong><span class="badge badge-class-day">${entries.length} turma${entries.length === 1 ? '' : 's'}</span></div>
       <div class="weekly-day-content">${entries.length ? entries.map(({ item, turma }) => `
@@ -611,7 +642,7 @@ function renderWeeklySchedule() {
           <span class="text-muted">${studentIdsInClass(turma.id).filter(id => state.students.some(student => student.id === id && student.ativo)).length} estudantes ativos · ${escapeHtml(turma.ano_letivo ?? '—')}</span>
         </div>`).join('') : '<span class="text-muted">Sem aula</span>'}</div>
     </div>`;
-  }).join('')}</div>`;
+  }).join('')}</div>${!allowedDays.length ? '<p class="text-muted">Nenhum horário cadastrado pela coordenação.</p>' : ''}`;
 }
 
 async function downloadScheduleJpeg() {
@@ -637,7 +668,7 @@ async function downloadScheduleJpeg() {
       return lines;
     };
     ctx.font = '18px Arial';
-    const columns = days.map(day => ({ day, cards: window.OrbitaBulk.scheduleEntries(state.classes, state.classDays, day.value).map(({item, turma}) => {
+    const columns = days.map(day => ({ day, cards: window.OrbitaBulk.scheduleEntries(state.classes, isAdmin() ? state.classDays : state.classDays.filter(item => state.classes.some(c => c.id === item.turma_id && c.professor_id === state.user?.id)), day.value).map(({item, turma}) => {
       const details = [turma.nome, turma.modalidade || 'Sem modalidade', item.horario || 'Horário não informado', teacherName(turma.professor_id), `${studentIdsInClass(turma.id).filter(id => state.students.some(student => student.id === id && student.ativo)).length} estudantes ativos · ${turma.ano_letivo ?? '—'}`];
       return details.map(text => wrap(text, columnWidth - 48));
     }) }));
@@ -1393,7 +1424,8 @@ async function insertImportedClasses(entries) {
     nome: entry.nome,
     modalidade: entry.modalidade,
     professor_id: entry.professor_id,
-    ano_letivo: entry.ano_letivo
+    ano_letivo: entry.ano_letivo,
+    extraclasse: entry.extraclasse
   }))).select('id,nome');
   if (error) throw error;
   if (inserted?.length !== entries.length) {
@@ -1561,7 +1593,7 @@ async function renderClasses() {
           : '<span class="text-muted">Não configurados</span>';
         return `<tr>
           ${isAdmin() ? `<td class="selection-cell"><input type="checkbox" data-select-class="${escapeHtml(turma.id)}" aria-label="Selecionar ${escapeHtml(turma.nome)}" ${state.selectedClasses.has(turma.id) ? 'checked' : ''}></td>` : ''}
-          <td><span class="table-primary-text">${escapeHtml(turma.nome)}</span></td>
+          <td><span class="table-primary-text">${escapeHtml(turma.nome)}</span><span class="badge badge-neutral">${turma.extraclasse ? 'Extraclasse' : 'Regular'}</span></td>
           <td>${escapeHtml(turma.modalidade || '—')}</td>
           <td>${escapeHtml(teacherName(turma.professor_id))}</td>
           <td>${dayBadges}</td>
@@ -1655,7 +1687,8 @@ function dayCheckboxes(selectedDays = []) {
 async function createClass(bulk = false) {
   if (!isAdmin()) throw new Error('Apenas o Admin Master pode criar turmas.');
 
-  const teachers = state.users.filter(user => user.role === 'professor');
+  const academic = await academicReady;
+  const teachers = state.users.filter(user => user.role === 'professor' && !academic.isRepro(user.id));
   const teacherOptions = '<option value="">Sem professor atribuído</option>' +
     teachers.map(user =>
       `<option value="${escapeHtml(user.id)}">${escapeHtml(user.nome)} (${escapeHtml(user.usuario || 'sem usuário')})</option>`
@@ -1679,8 +1712,9 @@ async function createClass(bulk = false) {
         <span class="form-label">Ano letivo</span>
         <input class="form-control" name="ano_letivo" type="number" value="${new Date().getFullYear()}" required>
       </label>
+      <label class="academic-checkbox full-width"><input type="checkbox" name="extraclasse"> Turma extraclasse</label>
       <div class="form-field full-width">
-        <span class="form-label">Dias recorrentes previstos</span>
+        <span class="form-label">Dias recorrentes previstos (opcionais para extraclasse)</span>
         ${dayCheckboxes()}
       </div>
     </form>
@@ -1694,7 +1728,8 @@ async function createClass(bulk = false) {
       nome,
       modalidade: String(values.get('modalidade') || '').trim() || null,
       professor_id: String(values.get('professor_id') || '') || null,
-      ano_letivo: Number(values.get('ano_letivo'))
+      ano_letivo: Number(values.get('ano_letivo')),
+      extraclasse: values.get('extraclasse') === 'on'
     }));
     const { data: inserted, error } = await db.from('turmas').insert(rows).select('id');
     if (error) throw error;
@@ -1727,7 +1762,8 @@ async function editClass(classId) {
   const turma = state.classes.find(item => item.id === classId);
   if (!turma) throw new Error('Turma não encontrada.');
 
-  const teachers = state.users.filter(user => user.role === 'professor');
+  const academic = await academicReady;
+  const teachers = state.users.filter(user => user.role === 'professor' && !academic.isRepro(user.id));
   const teacherOptions = '<option value="">Sem professor atribuído</option>' +
     teachers.map(user =>
       `<option value="${escapeHtml(user.id)}" ${user.id === turma.professor_id ? 'selected' : ''}>${escapeHtml(user.nome)} (${escapeHtml(user.usuario || 'sem usuário')})</option>`
@@ -1755,8 +1791,9 @@ async function editClass(classId) {
         <span class="form-label">Ano letivo</span>
         <input class="form-control" name="ano_letivo" type="number" value="${escapeHtml(turma.ano_letivo ?? '')}" required>
       </label>
+      <label class="academic-checkbox full-width"><input type="checkbox" name="extraclasse" ${turma.extraclasse ? 'checked' : ''}> Turma extraclasse</label>
       <div class="form-field full-width">
-        <span class="form-label">Dias recorrentes previstos</span>
+        <span class="form-label">Dias recorrentes previstos (opcionais para extraclasse)</span>
         ${dayCheckboxes(selectedDays)}
       </div>
     </form>
@@ -1769,7 +1806,8 @@ async function editClass(classId) {
       nome: String(values.get('nome') || '').trim(),
       modalidade: String(values.get('modalidade') || '').trim() || null,
       professor_id: String(values.get('professor_id') || '') || null,
-      ano_letivo: Number(values.get('ano_letivo'))
+      ano_letivo: Number(values.get('ano_letivo')),
+      extraclasse: values.get('extraclasse') === 'on'
     }).eq('id', classId);
 
     if (updateError) throw updateError;
@@ -1784,7 +1822,7 @@ async function editClass(classId) {
 
     for (const day of selected) {
       const { error } = await db.from('turma_dias_aula').upsert(
-        { turma_id: classId, dia_semana: day, ativo: true },
+        { turma_id: classId, dia_semana: day, horario: String(values.get(`horario_dia_${day}`) || '').trim() || null, ativo: true },
         { onConflict: 'turma_id,dia_semana' }
       );
 
@@ -1799,12 +1837,13 @@ async function editClass(classId) {
 async function renderUsers() {
   if (!$('#usersBody')) return;
 
+  const academic = await academicReady;
   $('#usersBody').innerHTML = state.users.length
     ? state.users.map(user => `
         <tr>
           <td><span class="table-primary-text">${escapeHtml(user.nome)}</span></td>
           <td>${escapeHtml(user.usuario || '—')}</td>
-          <td><span class="badge badge-neutral">${user.role === 'admin' ? 'Admin Master' : 'Professor'}</span></td>
+          <td><span class="badge badge-neutral">${user.role === 'admin' ? 'Admin Master' : academic.isRepro(user.id) ? 'Reprografia' : 'Professor'}</span>${user.role !== 'admin' ? `<button class="btn btn-quiet btn-sm" type="button" data-academic-role="${escapeHtml(user.id)}">Alterar perfil</button>` : ''}</td>
         </tr>
       `).join('')
     : '<tr><td colspan="3"><div class="empty-state">Nenhum educador cadastrado.</div></td></tr>';
@@ -2141,12 +2180,16 @@ function navigate(view) {
     chamada: 'Chamada diária',
     planejamentos: 'Planejamentos',
     calendario: 'Calendário Institucional',
+    agenda: 'Agenda e avaliações',
+    reprografia: 'Reprografia',
     estoque: 'Estoque Institucional',
     estudantes: 'Estudantes',
     turmas: 'Turmas e dias de aula',
     usuarios: 'Educadores'
   };
 
+  if (state.accessRole === 'reprografia' && view !== 'reprografia') view = 'reprografia';
+  if (view === 'reprografia' && state.accessRole !== 'reprografia') view = 'agenda';
   if (['turmas', 'usuarios', 'estudantes', 'estoque'].includes(view) && !isAdmin()) {
     showMessage('Você não tem permissão para acessar esta área.', 'danger');
     view = 'dashboard';
@@ -2200,7 +2243,7 @@ bind('#loginForm', 'submit', async event => {
     );
 
     form.reset();
-    enterApplication(profile);
+    await enterApplication(profile);
   } catch (error) {
     if (message) {
       message.textContent = error.message || 'Não foi possível entrar.';
@@ -2278,11 +2321,18 @@ for (const [kind, field, allId] of [['classes', 'class', '#selectAllClasses'], [
 }
 bind('#newStudentButton', 'click', () => createStudent().catch(reportError));
 bind('#newStudentsBulkButton', 'click', () => createStudentsBulk().catch(reportError));
-bind('#importClassesButton', 'click', () => importSpreadsheet('classes'));
+bind('#importClassesButton', 'click', () => academicReady.then(api => api.importSchedule()).catch(reportError));
 bind('#importStudentsButton', 'click', () => importSpreadsheet('students'));
 bind('#importPlansButton', 'click', () => importSpreadsheet('plans'));
 bind('#newPlanButton', 'click', () => createPlan().catch(reportError));
 bind('#newCalendarEventButton', 'click', () => calendarReady.then(calendar => calendar.form()).catch(reportError));
+bind('#newAcademicLessonButton', 'click', () => academicReady.then(api => api.aulaForm()).catch(reportError));
+bind('#importAcademicScheduleButton', 'click', () => academicReady.then(api => api.importSchedule()).catch(reportError));
+bind('#activateAcademicStorageButton', 'click', () => academicReady.then(api => api.activate()).catch(reportError));
+bind('#usersBody', 'click', event => {
+  const button = event.target.closest('[data-academic-role]');
+  if (button && isAdmin()) academicReady.then(api => api.defineRole(button.dataset.academicRole,api.isRepro(button.dataset.academicRole))).catch(reportError);
+});
 bind('#newStockMaterialButton', 'click', () => inventoryReady.then(stock => stock.form()).catch(reportError));
 
 document.addEventListener('click', event => {
@@ -2423,7 +2473,7 @@ document.addEventListener('click', event => {
     profile.must_change_password =
       authUser.app_metadata?.must_change_password === true;
 
-    enterApplication(profile);
+    await enterApplication(profile);
   } catch (error) {
     console.error('Não foi possível restaurar a sessão:', error);
     await db.auth.signOut().catch(() => {});
