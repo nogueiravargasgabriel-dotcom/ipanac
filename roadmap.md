@@ -1,0 +1,42 @@
+# Orbita
+- [x] Implementar redefinição administrativa de senha para orbit@123 com confirmação e troca obrigatória; 63 testes passaram e o fluxo foi verificado no computador/celular com resposta simulada da função.
+- [ ] Atualizar a função clever-task no projeto externo e validar a redefinição com contas reais — depende da publicação manual da função pelo proprietário; o Vercel atualiza somente os arquivos do site.
+- [x] Integrar experiência nas telas atuais: filtros combinados, calendário dos planejamentos, pendências e feedback; histórico existente reutilizado. 32 testes passaram e navegação verificada no computador/celular com dados simulados; sessão real não verificada nesta etapa.
+- [x] Renomear o projeto no Vercel — feito pelo proprietário como orbitaedu; o endereço atual é orbitaedu-labcos.vercel.app e o antigo ipanac-nine.vercel.app redireciona para ele.
+- [x] Publicar filtros, calendário e pendências no Vercel — enviado ao repositório ipanac (main) e confirmado no ar por conferência de conteúdo em orbitaedu-labcos.vercel.app.
+- [x] Enviar app.js e bulk-utils.js com o nome Orbita ao GitHub pela conexão existente, sem solicitar chave; versão main atualizada.
+- [x] Trocar os textos que ainda diziam IPANAC no app: título da imagem da grade, nome do arquivo baixado e nome interno dos utilitários.
+- [x] Atualizar o repositório ipanac com a janela conjunta e confirmar que o Vercel entrega os arquivos novos; configuração do banco preservada. Janela publicada verificada no computador/celular com dados simulados; envio com sessão real permanece pendente.
+- [x] Unificar criação de planejamento e pedido de materiais para professores das próprias turmas; janela verificada no computador/celular com dados simulados e gravação atômica validada em banco descartável.
+- [x] Instalar complemento orbita-planejamento-materiais.sql — proprietário confirmou “Success. No rows returned”.
+- [ ] Validar criação de planejamento com materiais no banco externo — depende de teste com sessão real do professor.
+- [x] Enviar a versão atual do Orbita para o repositório ipanac no GitHub; o mesmo endereço do Vercel republica sozinho.
+- [x] Renomear o produto e aplicar a identidade visual do Laboratório Cósmico; acesso verificado em computador e celular.
+- [x] Apresentar diagnóstico e planejamento da evolução pedagógica e operacional.
+- [x] Implementar integração 2.1: formulários de materiais e espaços, devolutiva verde/vermelha, histórico e conflitos implementados e testados com dados simulados; proprietário confirmou execução do SQL com sucesso no banco externo. Validação com sessão real permanece abaixo.
+- [x] Instalar solicitações, itens, reservas e histórico no banco existente — proprietário confirmou execução de orbita-integracao-2-1.sql com sucesso. Notificações ainda não implementadas.
+- [x] Implementar Calendário Institucional da coordenação com visões mensal/anual, abrangência, histórico, bloqueios e indicadores; 35 testes unitários e 15 testes em banco descartável passaram, e os fluxos foram verificados no computador/celular com dados simulados.
+- [x] Publicar o Calendário Institucional no GitHub e no Vercel — commit remoto 4a9deff5; os seis arquivos publicados foram comparados e são idênticos à versão testada.
+- [ ] Validar gravação do calendário com conta real da coordenação — complemento confirmado instalado na conversa; sessão real ainda indisponível.
+- [ ] Implementar reposições — depende da definição e integração segura dos novos dados no banco existente.
+- [x] Validar regras independentes de itens, transições, conflitos de reserva, bloqueios e reposições.
+- [x] Importar turmas e estudantes por XLSX com modelo para download; interface e gravação simulada verificadas em desktop e celular.
+- [x] Incluir Planejamentos no modelo e na importação usando a tabela existente; fluxo verificado com dados simulados.
+- [x] Incluir Calendário, Materiais e Reservas no modelo XLSX; gravação aguarda a estrutura real do banco.
+- [ ] Integrar os módulos e testar permissões e concorrência com sessão real — aguarda acesso ao ambiente existente.
+- [x] Cadastro de turmas em bloco com professor, modalidade e dias compartilhados.
+- [x] Seleção e exclusão confirmada de turmas e estudantes em bloco.
+- [x] Grade semanal/diária detalhada e download JPEG de alta resolução.
+- [x] Testes de regras e fluxos com dados simulados; telas e JPEG verificados em desktop e celular.
+- [ ] Validar exclusões no banco externo real: bloqueado pela ausência de sessão autenticada; a execução com a sessão real ainda não está disponível neste projeto.
+- [x] Implementar Estoque Institucional com cadastro, edição, inativação, disponibilidade, reservas, separação, retiradas e histórico conectado às solicitações.
+- [x] Testar estoque e permissões: 47 testes unitários, 15 testes da integração anterior e 14 testes de estoque no banco descartável passaram; cadastro, reserva, separação, retirada, histórico, inativação e ligação aos planejamentos foram conferidos em 1280 e 390 px com gravação real no banco temporário. Enviado ao GitHub (3566cc07) e sete arquivos confirmados idênticos no Vercel.
+- [ ] Instalar complemento de estoque no banco externo e validar com sessão real — depende da execução pelo proprietário e acesso autenticado.
+
+- [x] Adicionar flag extraclasse e organização independente no cadastro, edição e importação de turmas.
+- [x] Restringir professor aos seus vínculos e exibir apenas dias de aula cadastrados pela coordenação.
+- [x] Implementar dias de avaliação, envio privado de DOCX, aprovação com histórico e painel Reprografia com RBAC no banco existente.
+- [x] Ampliar importação XLSX para turmas, grades e aulas vinculadas, com validação, modelo e gravação atômica.
+- [x] Testar novos fluxos: 59 testes unitários e 9 de banco passaram; envio DOCX, aprovação, download de Reprografia e importação Excel verificados pelas telas com banco temporário. Enviado ao GitHub (92a6a014) e arquivos confirmados no Vercel.
+
+- [ ] Instalar orbita-agenda-avaliacoes.sql e ativar armazenamento privado no projeto externo — depende da instalação pelo proprietário; contas reais e estrutura completa do ambiente não estão acessíveis nesta sessão.

@@ -1844,9 +1844,48 @@ async function renderUsers() {
           <td><span class="table-primary-text">${escapeHtml(user.nome)}</span></td>
           <td>${escapeHtml(user.usuario || '—')}</td>
           <td><span class="badge badge-neutral">${user.role === 'admin' ? 'Admin Master' : academic.isRepro(user.id) ? 'Reprografia' : 'Professor'}</span>${user.role !== 'admin' ? `<button class="btn btn-quiet btn-sm" type="button" data-academic-role="${escapeHtml(user.id)}">Alterar perfil</button>` : ''}</td>
+          <td><button class="btn btn-secondary btn-sm" type="button" data-reset-password="${escapeHtml(user.id)}" aria-label="Redefinir senha de ${escapeHtml(user.nome)}">Redefinir senha</button></td>
         </tr>
       `).join('')
-    : '<tr><td colspan="3"><div class="empty-state">Nenhum educador cadastrado.</div></td></tr>';
+    : '<tr><td colspan="4"><div class="empty-state">Nenhum educador cadastrado.</div></td></tr>';
+}
+
+async function resetEducatorPassword(userId) {
+  if (!isAdmin()) {
+    throw new Error('Apenas o Admin Master pode redefinir senhas.');
+  }
+
+  const user = state.users.find(item => item.id === userId);
+  if (!user) throw new Error('Educador não encontrado. Atualize a página e tente novamente.');
+
+  openModal('Redefinir senha', `
+    <p>Deseja redefinir a senha de <strong>${escapeHtml(user.nome)}</strong> (${escapeHtml(user.usuario || 'sem usuário')})?</p>
+    <div class="alert alert-info mt-2">
+      A senha temporária será <strong>orbit@123</strong>. O usuário deverá criar uma nova senha no próximo acesso.
+    </div>
+  `, async () => {
+    const { data: { session }, error: sessionError } = await db.auth.getSession();
+
+    if (sessionError) {
+      throw new Error(`Não foi possível verificar a sessão: ${sessionError.message}`);
+    }
+    if (!session?.access_token) {
+      throw new Error('Sua sessão expirou. Entre novamente.');
+    }
+
+    await invokeFunction('clever-task', {
+      acao: 'resetar_senha',
+      usuario_id: user.id
+    }, session.access_token);
+
+    showMessage(`Senha de ${user.nome} redefinida para orbit@123. A troca será exigida no próximo acesso.`, 'success');
+    return true;
+  });
+
+  const saveButton = $('[data-save-modal]');
+  saveButton.textContent = 'Redefinir senha';
+  saveButton.classList.remove('btn-primary');
+  saveButton.classList.add('btn-danger');
 }
 
 async function createEducator() {
@@ -2330,6 +2369,11 @@ bind('#newAcademicLessonButton', 'click', () => academicReady.then(api => api.au
 bind('#importAcademicScheduleButton', 'click', () => academicReady.then(api => api.importSchedule()).catch(reportError));
 bind('#activateAcademicStorageButton', 'click', () => academicReady.then(api => api.activate()).catch(reportError));
 bind('#usersBody', 'click', event => {
+  const resetButton = event.target.closest('[data-reset-password]');
+  if (resetButton) {
+    if (isAdmin()) resetEducatorPassword(resetButton.dataset.resetPassword).catch(reportError);
+    return;
+  }
   const button = event.target.closest('[data-academic-role]');
   if (button && isAdmin()) academicReady.then(api => api.defineRole(button.dataset.academicRole,api.isRepro(button.dataset.academicRole))).catch(reportError);
 });
