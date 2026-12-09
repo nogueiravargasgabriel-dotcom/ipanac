@@ -89,6 +89,9 @@
         <a class="nav-link" href="#planejamentos" data-view="planejamentos">
           <span class="nav-icon nav-icon-plans" aria-hidden="true"><span></span></span>Planejamentos
         </a>
+        <a class="nav-link" href="#calendario" data-view="calendario">
+          <span class="nav-icon nav-icon-calendar" aria-hidden="true"><span></span></span>Calendário Institucional
+        </a>
         <a class="nav-link admin-only" href="#estudantes" data-view="estudantes" hidden>
           <span class="nav-icon nav-icon-students" aria-hidden="true"><span></span></span>Estudantes
         </a>
@@ -388,6 +391,7 @@
               <button id="importPlansButton" class="btn btn-secondary" type="button">Importar XLSX</button>
             </div>
           </header>
+          <div id="planningImpact"></div>
           <article class="card">
             <div class="table-wrap">
               <table class="data-table">
@@ -396,6 +400,17 @@
               </table>
             </div>
           </article>
+        </section>
+
+        <section id="view-calendario" class="spa-view" hidden>
+          <header class="page-header">
+            <div>
+              <h2 class="page-title">Calendário Institucional</h2>
+              <p class="page-description">Organize o ano letivo e mantenha os dias sem aula visíveis, com seus motivos e efeitos nos planejamentos.</p>
+            </div>
+            <button id="newCalendarEventButton" class="btn btn-primary admin-only" type="button" hidden>Novo evento</button>
+          </header>
+          <div id="calendarWorkspace"></div>
         </section>
 
         <section id="view-estudantes" class="spa-view" hidden>

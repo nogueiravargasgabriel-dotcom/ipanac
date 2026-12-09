@@ -124,3 +124,47 @@ body * { letter-spacing: 0; }
   .calendar-day { height: 66px; padding: 4px; }
   .calendar-long-label { display: none; }
 }
+
+.nav-icon-calendar::before { width: 15px; height: 14px; content: ""; border: 2px solid currentColor; border-radius: 3px; background: linear-gradient(currentColor,currentColor) 0 3px/100% 1.5px no-repeat; }
+.institutional-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) auto; gap: 12px; align-items: end; margin-bottom: 18px; }
+.institutional-filters .form-control { min-width: 0; width: 100%; }
+.calendar-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 16px 0; }
+.calendar-summary article { min-width: 0; padding: 16px; border: 1px solid var(--border-color); background: var(--cosmic-surface); }
+.calendar-summary article:nth-child(2) { border-color: var(--status-absent); }
+.calendar-summary article:nth-child(3) { border-color: var(--status-present); }
+.calendar-summary span { display: block; color: var(--text-muted); font-size: 13px; }
+.calendar-summary strong { display: block; margin-top: 6px; color: var(--text-main); font-family: var(--font-display); font-size: 26px; }
+.institutional-calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; }
+.institutional-day { min-width: 0; min-height: 116px; padding: 7px; border: 1px solid var(--border-color); overflow: hidden; }
+.institutional-day.is-blocked { background: var(--cosmic-hover); border-color: var(--status-absent); }
+.calendar-event-chip { display: block; width: 100%; margin-top: 6px; padding: 3px 4px; border: 0; border-left: 2px solid var(--cosmic-primary); background: var(--cosmic-raised); color: var(--text-main); font: inherit; font-size: 11px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.institutional-day.is-blocked .calendar-event-chip { border-left-color: var(--status-absent); }
+.calendar-event-chip.is-canceled { opacity: .65; text-decoration: line-through; }
+.annual-calendar-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
+.annual-month { min-width: 0; padding: 12px; border: 1px solid var(--border-color); background: var(--cosmic-surface); color: var(--text-main); font: inherit; text-align: left; cursor: pointer; }
+.annual-month > strong { display: block; margin-bottom: 8px; color: var(--cosmic-primary); text-transform: capitalize; }
+.annual-mini-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
+.annual-day { padding: 3px 0; color: var(--text-muted); font-size: 10px; text-align: center; }
+.annual-day.has-event { color: var(--cosmic-primary); outline: 1px solid var(--cosmic-primary); }
+.annual-day.is-blocked { color: var(--status-absent); outline: 1px solid var(--status-absent); }
+.calendar-scope { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; max-height: 220px; overflow: auto; padding: 12px; border: 1px solid var(--border-color); }
+.calendar-scope legend { color: var(--cosmic-primary); padding-right: 8px; }
+.calendar-event-detail > p, .calendar-event-detail { overflow-wrap: anywhere; }
+.calendar-block-reason { display: block; margin-top: 6px; color: var(--status-absent); font-size: 12px; overflow-wrap: anywhere; }
+.planning-impact { margin-top: 0; }
+tr.plan-blocked { background: var(--cosmic-hover); }
+#calendarEventForm .form-field, #calendarEventForm .form-control { min-width: 0; width: 100%; }
+#newCalendarEventButton[hidden] { display: none; }
+@media (max-width: 900px) { .annual-calendar-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 600px) {
+  .institutional-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .calendar-summary { gap: 6px; }
+  .calendar-summary article { padding: 10px; }
+  .calendar-summary strong { font-size: 21px; }
+  .institutional-day { min-height: 68px; padding: 4px; }
+  .calendar-event-chip { font-size: 0; height: 7px; padding: 0; border-left: 0; background: var(--cosmic-primary); }
+  .institutional-day.is-blocked .calendar-event-chip { background: var(--status-absent); }
+  .annual-calendar-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .annual-month { padding: 7px; }
+  .calendar-scope { grid-template-columns: minmax(0,1fr); }
+}

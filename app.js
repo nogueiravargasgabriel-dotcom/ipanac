@@ -13,6 +13,18 @@ const requestsReady = new Promise((resolve, reject) => {
   document.head.append(script);
 });
 
+let institutionalCalendar = null;
+const calendarReady = new Promise((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = new URL('calendar.js', document.baseURI).href;
+  script.onload = () => {
+    institutionalCalendar = window.OrbitaCalendar({ db, state, escapeHtml, openModal, formatDate, isAdmin, refreshApplication, showMessage });
+    resolve(institutionalCalendar);
+  };
+  script.onerror = () => reject(new Error('Não foi possível carregar o Calendário Institucional.'));
+  document.head.append(script);
+});
+
 const WEEKDAYS = [
   { value: 0, label: 'Domingo' },
   { value: 1, label: 'Segunda-feira' },
@@ -297,7 +309,10 @@ async function loadBaseData() {
           .select('id,nome,usuario,email,role')
           .order('nome')
       )
-    : [state.user];
+      : [state.user];
+
+  institutionalCalendar = await calendarReady;
+  await institutionalCalendar.load();
 
   if (!classIds.length) {
     state.students = isAdmin() ? await queryOrThrow(db.from('estudantes').select('id,nome_completo,ativo').order('nome_completo')) : [];
@@ -427,6 +442,7 @@ async function loadApplication() {
   await Promise.all([
     renderDashboard(),
     renderPlans(),
+    renderCalendar(),
     renderStudents(),
     renderClasses(),
     renderUsers()
@@ -446,6 +462,7 @@ async function refreshApplication() {
   await Promise.all([
     renderDashboard(),
     renderPlans(),
+    renderCalendar(),
     renderStudents(),
     renderClasses(),
     renderUsers()
@@ -479,7 +496,7 @@ function pendingAttendanceItems() {
   const itemByClassDate = new Map();
 
   const addPending = (classId, date, title) => {
-    if (!date || date > today) return;
+    if (!date || date > today || institutionalCalendar?.isBlocked(classId, date)) return;
     const key = `${classId}|${date}`;
     const lesson = lessonsByClassDate.get(key);
     if (lesson && lessonHasAttendance(lesson)) return;
@@ -741,6 +758,10 @@ async function checkScheduledDay(classId, dateText) {
   if (!classId || !dateText) {
     return { scheduled: true, message: '' };
   }
+  const blockers = institutionalCalendar?.blockers(classId, dateText) || [];
+  if (blockers.length) {
+    return { scheduled: false, blocked: true, message: `Data sem atividades pedagógicas: ${blockers.map(event => event.nome).join(', ')}. O dia permanece no calendário, mas não conta como aula para execução.` };
+  }
   const matchingPlans = plansForClassDate(classId, dateText);
   if (matchingPlans.length) {
     return { scheduled: true, message: `Planejamento vinculado para ${formatDate(dateText)}: ${escapeHtml(matchingPlans[0].titulo || '')}` };
@@ -840,9 +861,9 @@ async function loadAttendanceForm() {
 
   // Professores podem criar chamadas apenas em datas planejadas.
   // Chamadas existentes são consultáveis; edição fica restrita ao Admin.
-  state.attendanceEditable = isAdmin()
+  state.attendanceEditable = !check.blocked && (isAdmin()
     ? true
-    : !lesson;
+    : !lesson);
 
   if (lesson) {
     if ($('#attendanceNotes')) {
@@ -915,6 +936,7 @@ async function saveAttendance(event) {
   if (!classId || !dateText) {
     throw new Error('Selecione uma turma e uma data.');
   }
+  institutionalCalendar?.assertDate(classId, dateText);
 
   if (!isAdmin()) {
     const assignedClass = state.classes.some(item =>
@@ -1011,15 +1033,17 @@ async function saveAttendance(event) {
 
 async function renderPlans() {
   if (!$('#plansBody')) return;
-  const requests = await requestsReady;
+  const [requests, calendar] = await Promise.all([requestsReady, calendarReady]);
   await requests.load(state.plans);
   const draw = () => {
-  requests.mountWorkspace(draw);
-  const plans = requests.filteredPlans();
-  $('#plansBody').innerHTML = plans.length
-    ? plans.map(plan => `
-        <tr>
-          <td>${escapeHtml(formatDate(plan.data_prevista))}</td>
+    requests.mountWorkspace(draw);
+    const plans = requests.filteredPlans();
+    if ($('#planningImpact')) $('#planningImpact').innerHTML = calendar.planningSummary(plans);
+    $('#plansBody').innerHTML = plans.length
+      ? plans.map(plan => {
+        const blocked = calendar.isBlocked(plan.turma_id, String(plan.data_prevista).slice(0, 10));
+        return `<tr class="${blocked ? 'plan-blocked' : ''}">
+          <td>${escapeHtml(formatDate(plan.data_prevista))}${calendar.planBlockMarkup(plan)}</td>
           <td>${escapeHtml(className(plan.turma_id))}</td>
           <td>
             <span class="table-primary-text">${escapeHtml(plan.titulo)}</span>
@@ -1027,24 +1051,32 @@ async function renderPlans() {
             ${requests.summary(plan)}
           </td>
           <td>
+            ${blocked ? '<span class="badge badge-absent">Bloqueado</span>' : ''}
             <span class="badge ${plan.status === 'realizado' ? 'badge-completed' : 'badge-pending'}">
               ${plan.status === 'realizado' ? 'Realizado' : 'Pendente'}
             </span>
           </td>
           <td>
-            <button class="btn btn-secondary btn-sm" type="button" data-plan-request="${escapeHtml(plan.id)}">Solicitar recursos para esta atividade</button>
-            ${plan.status === 'pendente' && isAdmin()
-              ? `<button class="btn btn-secondary btn-sm" type="button" data-complete-plan="${escapeHtml(plan.id)}">Marcar realizado</button>`
-              : '—'}
+            ${blocked
+              ? '<span class="table-secondary-text">Reagende a atividade antes de solicitar recursos ou concluir.</span>'
+              : `<button class="btn btn-secondary btn-sm" type="button" data-plan-request="${escapeHtml(plan.id)}">Solicitar recursos para esta atividade</button>
+                ${plan.status === 'pendente' && isAdmin()
+                  ? `<button class="btn btn-secondary btn-sm" type="button" data-complete-plan="${escapeHtml(plan.id)}">Marcar realizado</button>`
+                  : ''}`}
           </td>
-        </tr>
-      `).join('')
-    : '<tr><td colspan="5"><div class="empty-state">Nenhum planejamento para os filtros selecionados.</div></td></tr>';
+        </tr>`;
+      }).join('')
+      : '<tr><td colspan="5"><div class="empty-state">Nenhum planejamento para os filtros selecionados.</div></td></tr>';
   };
   draw();
 
   const button = $('#newPlanButton');
   if (button) button.hidden = false;
+}
+
+async function renderCalendar() {
+  const calendar = await calendarReady;
+  calendar.mount();
 }
 
 async function renderStudents() {
@@ -1399,6 +1431,7 @@ async function insertImportedStudents(entries) {
 
 async function insertImportedPlans(entries) {
   if (!entries.length) throw new Error('A aba Planejamentos não contém registros para importar.');
+  entries.forEach(entry => institutionalCalendar?.assertDate(entry.turma_id, entry.data_prevista));
   const { data: inserted, error } = await db.from('planejamentos').insert(entries).select('id');
   if (error) throw error;
   if (inserted?.length !== entries.length) {
@@ -1881,6 +1914,7 @@ async function createPlan() {
     if (!isAdmin() && !availableClasses.some(item => item.id === turmaId)) {
       throw new Error('Você não tem permissão para planejar essa turma.');
     }
+    institutionalCalendar?.assertDate(turmaId, String(values.get('data_prevista') || ''));
 
     const dados = {
       turma_id: turmaId,
@@ -2021,6 +2055,7 @@ function showChangePasswordModal() {
 async function markPlanCompleted(planId) {
   const plan = state.plans.find(item => item.id === planId);
   if (!plan) throw new Error('Planejamento não encontrado.');
+  institutionalCalendar?.assertDate(plan.turma_id, String(plan.data_prevista).slice(0, 10));
   if (!isAdmin()) {
     const assignedClass = state.classes.some(item =>
       item.id === plan.turma_id && item.professor_id === state.user.id
@@ -2088,6 +2123,7 @@ function navigate(view) {
     dashboard: 'Dashboard',
     chamada: 'Chamada diária',
     planejamentos: 'Planejamentos',
+    calendario: 'Calendário Institucional',
     estudantes: 'Estudantes',
     turmas: 'Turmas e dias de aula',
     usuarios: 'Educadores'
@@ -2228,6 +2264,7 @@ bind('#importClassesButton', 'click', () => importSpreadsheet('classes'));
 bind('#importStudentsButton', 'click', () => importSpreadsheet('students'));
 bind('#importPlansButton', 'click', () => importSpreadsheet('plans'));
 bind('#newPlanButton', 'click', () => createPlan().catch(reportError));
+bind('#newCalendarEventButton', 'click', () => calendarReady.then(calendar => calendar.form()).catch(reportError));
 
 document.addEventListener('click', event => {
   const dismissButton = event.target.closest('[data-dismiss-pending]');

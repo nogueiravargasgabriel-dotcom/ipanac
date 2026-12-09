@@ -79,6 +79,38 @@ window.OrbitaBulk = {
   }
 
   window.OrbitaOperations = {
+    calendarEvent(event) {
+      const nome = String(event.nome || '').trim();
+      if (!nome || nome.length > 200) throw new Error('Informe o nome do evento com até 200 caracteres.');
+      const inicio = validDate(event.data_inicio);
+      const fim = validDate(event.data_final);
+      if (fim < inicio) throw new Error('A data final deve ser posterior ou igual à data inicial.');
+      const categorias = ['feriado_nacional','feriado_estadual','feriado_municipal','recesso','ferias','formacao_pedagogica','evento_institucional','sem_atividades','suspensao'];
+      if (!categorias.includes(event.categoria)) throw new Error('Selecione uma categoria válida.');
+      if (!['institucional','turmas','modalidades'].includes(event.abrangencia)) throw new Error('Selecione uma abrangência válida.');
+      const turma_ids = [...new Set((event.turma_ids || []).map(String))];
+      const modalidades = [...new Set((event.modalidades || []).map(item => String(item).trim()).filter(Boolean))];
+      if (event.abrangencia === 'turmas' && !turma_ids.length) throw new Error('Selecione ao menos uma turma.');
+      if (event.abrangencia === 'modalidades' && !modalidades.length) throw new Error('Selecione ao menos uma modalidade.');
+      const situacao = event.situacao || 'ativo';
+      if (!['ativo','cancelado'].includes(situacao)) throw new Error('Situação inválida.');
+      return {
+        nome,
+        data_inicio: event.data_inicio,
+        data_final: event.data_final,
+        categoria: event.categoria,
+        descricao: String(event.descricao || '').trim(),
+        abrangencia: event.abrangencia,
+        turma_ids: event.abrangencia === 'turmas' ? turma_ids : [],
+        modalidades: event.abrangencia === 'modalidades' ? modalidades : [],
+        situacao,
+        bloqueia_aulas: ['feriado_nacional','feriado_estadual','feriado_municipal','recesso','ferias','sem_atividades','suspensao'].includes(event.categoria)
+      };
+    },
+
+    eventApplies,
+    blockingEventsOnDate,
+
     materialItems(items) {
       if (!Array.isArray(items) || !items.length) throw new Error('Adicione ao menos um material ou equipamento.');
       return items.map(item => {
