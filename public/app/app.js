@@ -69,8 +69,6 @@ const state = {
   accessRole: null,
   selectedClasses: new Set(),
   selectedStudents: new Set(),
-  scheduleMode: 'week',
-  scheduleDay: new Date().getDay(),
   classes: [],
   students: [],
   studentClasses: [],
@@ -79,6 +77,8 @@ const state = {
   lessons: [],
   attendance: [],
   classDays: [],
+  scheduleMode: 'week',
+  scheduleDay: new Date().getDay(),
   attendanceEditable: false,
   showInactiveStudents: false,
   dismissedPending: new Set(JSON.parse(localStorage.getItem('nac-dismissed-pending') || '[]')),
@@ -568,7 +568,7 @@ function pendingAttendanceItems() {
       const date = dateObject.toISOString().slice(0, 10);
       const key = `${classDay.turma_id}|${date}`;
       if (plannedDates.has(key)) continue;
-      addPending(classDay.turma_id, date, 'Aula prevista pela grade semanal');
+      addPending(classDay.turma_id, date, 'Aula prevista no dia da turma');
     }
   }
 
@@ -615,34 +615,6 @@ function scheduleDays() {
   const days = isAdmin() ? WEEKDAYS : window.OrbitaBulk.professorScheduleDays(WEEKDAYS,state.classDays,state.classes,state.user?.id);
   if (!days.some(day => day.value === state.scheduleDay)) state.scheduleDay = days[0]?.value ?? 0;
   return state.scheduleMode === 'day' ? days.filter(day => day.value === state.scheduleDay) : days;
-}
-
-function renderWeeklySchedule() {
-  const root = $('#weeklyScheduleCard');
-  if (!root) return;
-  const allowedDays = isAdmin() ? WEEKDAYS : window.OrbitaBulk.professorScheduleDays(WEEKDAYS,state.classDays,state.classes,state.user?.id);
-  $('#scheduleDay').innerHTML = allowedDays.map(day => `<option value="${day.value}">${escapeHtml(day.label)}</option>`).join('');
-  scheduleDays();
-  $('#scheduleDay').hidden = state.scheduleMode !== 'day';
-  $('#scheduleDay').value = String(state.scheduleDay);
-  $$('[data-schedule-mode]').forEach(button => {
-    button.classList.toggle('active', button.dataset.scheduleMode === state.scheduleMode);
-    button.setAttribute('aria-pressed', String(button.dataset.scheduleMode === state.scheduleMode));
-  });
-  root.innerHTML = `<div class="weekly-schedule-grid ${state.scheduleMode === 'day' ? 'daily-schedule-grid' : ''}">${scheduleDays().map(day => {
-    const entries = window.OrbitaBulk.scheduleEntries(state.classes, isAdmin() ? state.classDays : state.classDays.filter(item => state.classes.some(c => c.id === item.turma_id && c.professor_id === state.user?.id)), day.value);
-    return `<div class="weekly-day-column">
-      <div class="weekly-day-header"><strong>${escapeHtml(day.label)}</strong><span class="badge badge-class-day">${entries.length} turma${entries.length === 1 ? '' : 's'}</span></div>
-      <div class="weekly-day-content">${entries.length ? entries.map(({ item, turma }) => `
-        <div class="weekly-class-item">
-          <strong>${escapeHtml(turma.nome)}</strong>
-          <span class="badge badge-class-day">${escapeHtml(turma.modalidade || 'Sem modalidade')}</span>
-          <span>${escapeHtml(item.horario || 'Horário não informado')}</span>
-          <span class="text-muted">${escapeHtml(teacherName(turma.professor_id))}</span>
-          <span class="text-muted">${studentIdsInClass(turma.id).filter(id => state.students.some(student => student.id === id && student.ativo)).length} estudantes ativos · ${escapeHtml(turma.ano_letivo ?? '—')}</span>
-        </div>`).join('') : '<span class="text-muted">Sem aula</span>'}</div>
-    </div>`;
-  }).join('')}</div>${!allowedDays.length ? '<p class="text-muted">Nenhum horário cadastrado pela coordenação.</p>' : ''}`;
 }
 
 async function downloadScheduleJpeg() {
@@ -714,7 +686,6 @@ async function downloadScheduleJpeg() {
 async function renderDashboard() {
   if (!$('#kpiStudents')) return;
   renderPendingAttendanceAlerts();
-  renderWeeklySchedule();
 
   const activeStudents = state.students.filter(student => student.ativo);
   const totalRecords = state.attendance.length;
@@ -1671,7 +1642,7 @@ function dayCheckboxes(selectedDays = []) {
         const isChecked = selectedMap.has(day.value);
         const horarioVal = selectedMap.get(day.value) || '';
         return `
-          <div class="day-checkbox-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;border-radius:8px;background:#f8fafc;border:1px solid var(--border-color);">
+          <div class="day-checkbox-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;border-radius:8px;background:var(--cosmic-raised);border:1px solid var(--border-color);">
             <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin:0;font-weight:600;">
               <input type="checkbox" name="dias" value="${day.value}" ${isChecked ? 'checked' : ''} onchange="this.closest('.day-checkbox-row').querySelector('.day-time-input').disabled = !this.checked">
               ${escapeHtml(day.label)}
@@ -2336,8 +2307,6 @@ bind('#newClassesBulkButton', 'click', () => createClass(true).catch(reportError
 bind('#deleteClassesButton', 'click', () => deleteSelected('classes').catch(reportError));
 bind('#deleteStudentsButton', 'click', () => deleteSelected('students').catch(reportError));
 bind('#downloadSchedule', 'click', () => downloadScheduleJpeg().catch(reportError));
-bind('#scheduleDay', 'change', event => { state.scheduleDay = Number(event.target.value); renderWeeklySchedule(); });
-$$('[data-schedule-mode]').forEach(button => button.addEventListener('click', () => { state.scheduleMode = button.dataset.scheduleMode; renderWeeklySchedule(); }));
 for (const [kind, field, allId] of [['classes', 'class', '#selectAllClasses'], ['students', 'student', '#selectAllStudents']]) {
   bind(allId, 'change', event => {
     if (!isAdmin()) return;

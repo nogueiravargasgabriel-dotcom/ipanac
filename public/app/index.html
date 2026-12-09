@@ -144,7 +144,7 @@
           <header class="page-header">
             <div>
               <h2 class="page-title">Painel Geral</h2>
-              <p class="page-description">Acompanhamento pedagógico, frequência e distribuição semanal de turmas.</p>
+              <p class="page-description">Acompanhamento pedagógico, frequência e planejamentos.</p>
             </div>
           </header>
 
@@ -208,37 +208,6 @@
                 </div>
               </div>
             </div>
-          </article>
-
-          <!-- Bloco 2: Grade Semanal de Atividades (Posicionada abaixo das métricas/gráficos) -->
-          <article id="cardWeeklySchedule" class="card collapsible-card mt-4" data-card-id="cardWeeklySchedule">
-            <header class="card-header collapsible-header">
-              <div class="card-header-main">
-                <h3 class="card-title">
-                  <span class="header-icon-wrap icon-purple">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                  </span>
-                  Grade Semanal de Atividades por Dia
-                </h3>
-                <p class="text-muted" style="font-size: 13px; margin-top: 2px;">
-                  Dias de aula de cada turma com horários e tags coloridas por modalidade.
-                </p>
-              </div>
-              <div class="card-header-actions">
-                <div class="period-filter-tabs" aria-label="Visualização da grade">
-                  <button class="period-tab active" type="button" data-schedule-mode="week" aria-pressed="true">Semana</button>
-                  <button class="period-tab" type="button" data-schedule-mode="day" aria-pressed="false">Dia</button>
-                </div>
-                <select id="scheduleDay" class="form-control schedule-day-select" aria-label="Dia da grade" hidden>
-                  <option value="0">Domingo</option><option value="1">Segunda-feira</option><option value="2">Terça-feira</option><option value="3">Quarta-feira</option><option value="4">Quinta-feira</option><option value="5">Sexta-feira</option><option value="6">Sábado</option>
-                </select>
-                <button id="downloadSchedule" class="btn btn-secondary btn-sm" type="button">Baixar JPEG</button>
-                <button type="button" class="btn-card-toggle" aria-label="Retrair ou expandir bloco" title="Retrair ou expandir">
-                  <svg class="chevron-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-                </button>
-              </div>
-            </header>
-            <div id="weeklyScheduleCard" class="card-body collapsible-body"></div>
           </article>
 
           <!-- Bloco 3: Movimentação de Estudantes (Inseridos vs Inativados) -->
