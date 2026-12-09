@@ -1,5 +1,5 @@
 'use strict';
-window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, formatDate, isAdmin, refreshApplication, showMessage }) {
+window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, formatDate, isAdmin, refreshApplication, showMessage, stockAttend }) {
   let rows = [];
   let unavailable = false;
   const filters = { professor: '', turma: '', inicio: '', fim: '', situacao: '' };
@@ -60,11 +60,19 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
     if (!row) throw new Error('Solicitação não encontrada.');
     const { data: history, error } = await db.from('orbita_solicitacoes_historico').select('status,devolutiva,criado_em').eq('solicitacao_id',id).order('criado_em');
     if (error) throw error;
+    let stockItems = [];
+    if (row.categoria === 'materiais') {
+      const result = await db.from('orbita_estoque_atendimentos').select('item_indice,quantidade,etapa,retirado_por,atualizado_em').eq('solicitacao_id',id).order('item_indice');
+      if (result.error && !['PGRST205','42P01'].includes(result.error.code)) throw result.error;
+      stockItems = result.data || [];
+    }
     const next = Object.keys(labels).filter(status => {
+      if (stockItems.length && ['em_atendimento','concluida'].includes(status)) return false;
+      if (stockAttend && row.categoria === 'materiais' && row.status === 'pendente' && ['aprovada','aprovada_parcialmente'].includes(status)) return false;
       try { return window.OrbitaOperations.assertRequestTransition(row.status,status,'Devolutiva'); } catch { return false; }
     });
     const canReply = isAdmin() && next.length > 0;
-    openModal(row.categoria === 'materiais' ? 'Materiais e equipamentos' : `Reserva: ${row.espaco}`, `<div class="request-detail">${badge(row.status)}<p><strong>${esc(state.plans.find(plan => plan.id === row.planejamento_id)?.titulo || '')}</strong> · ${esc(formatDate(row.data_utilizacao))}</p>${row.categoria === 'materiais' ? `<p>${esc(row.justificativa)}</p><ul>${row.itens.map(item => `<li>${esc(item.nome)} — ${esc(item.quantidade)} ${esc(item.unidade)}${item.especificacao ? ` · ${esc(item.especificacao)}` : ''}</li>`).join('')}</ul>` : `<p>${esc(row.horario_inicio.slice(0,5))}–${esc(row.horario_fim.slice(0,5))} · ${esc(row.participantes)} participantes</p><p>${esc(row.descricao || '')}</p><p>${esc(row.necessidades_adicionais || '')}</p>${isAdmin() ? conflictMarkup(row) : ''}`}<p class="request-${tone(row.status)} request-feedback">${esc(row.devolutiva || 'Aguardando devolutiva da coordenação.')}</p><h3>Histórico</h3><ol class="request-history">${(history || []).map(entry => `<li>${esc(new Date(entry.criado_em).toLocaleString('pt-BR'))} · ${badge(entry.status)}<p>${esc(entry.devolutiva || '')}</p></li>`).join('')}</ol>${canReply ? `<form id="requestReply" class="form-grid"><label class="form-field full-width"><span class="form-label">Devolutiva da coordenação</span><select class="form-control" name="status">${next.map(status => `<option value="${status}">${esc(labels[status])}</option>`).join('')}</select></label>${text('Observações / motivo','devolutiva')}</form>` : ''}</div>`, async () => {
+    openModal(row.categoria === 'materiais' ? 'Materiais e equipamentos' : `Reserva: ${row.espaco}`, `<div class="request-detail">${badge(row.status)}<p><strong>${esc(state.plans.find(plan => plan.id === row.planejamento_id)?.titulo || '')}</strong> · ${esc(formatDate(row.data_utilizacao))}</p>${row.categoria === 'materiais' ? `<p>${esc(row.justificativa)}</p><ul>${row.itens.map(item => `<li>${esc(item.nome)} — ${esc(item.quantidade)} ${esc(item.unidade)}${item.especificacao ? ` · ${esc(item.especificacao)}` : ''}</li>`).join('')}</ul>` : `<p>${esc(row.horario_inicio.slice(0,5))}–${esc(row.horario_fim.slice(0,5))} · ${esc(row.participantes)} participantes</p><p>${esc(row.descricao || '')}</p><p>${esc(row.necessidades_adicionais || '')}</p>${isAdmin() ? conflictMarkup(row) : ''}`}<p class="request-${tone(row.status)} request-feedback">${esc(row.devolutiva || 'Aguardando devolutiva da coordenação.')}</p>${isAdmin() && stockAttend && row.categoria === 'materiais' ? '<button class="btn btn-secondary" type="button" id="requestStockAttend">Atender no estoque</button>' : ''}${stockItems.length ? `<h3>Atendimento do estoque</h3><ul>${stockItems.map(item => `<li>${esc(row.itens[item.item_indice]?.nome || 'Material')} · ${esc(item.quantidade)} ${esc(row.itens[item.item_indice]?.unidade || '')} · ${esc(({reservada:'Reservado',separada:'Separado',retirada:'Retirado',cancelada:'Cancelado'})[item.etapa] || item.etapa)}${item.retirado_por ? ` · ${esc(item.retirado_por)}` : ''}</li>`).join('')}</ul>` : ''}<h3>Histórico</h3><ol class="request-history">${(history || []).map(entry => `<li>${esc(new Date(entry.criado_em).toLocaleString('pt-BR'))} · ${badge(entry.status)}<p>${esc(entry.devolutiva || '')}</p></li>`).join('')}</ol>${canReply ? `<form id="requestReply" class="form-grid"><label class="form-field full-width"><span class="form-label">Devolutiva da coordenação</span><select class="form-control" name="status">${next.map(status => `<option value="${status}">${esc(labels[status])}</option>`).join('')}</select></label>${text('Observações / motivo','devolutiva')}</form>` : ''}</div>`, async () => {
       if (!canReply) return true;
       const values = Object.fromEntries(new FormData(document.querySelector('#requestReply')));
       window.OrbitaOperations.assertRequestTransition(row.status,values.status,values.devolutiva);
@@ -77,6 +85,7 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
     });
     const save = document.querySelector('[data-save-modal]');
     save.textContent = 'Enviar devolutiva'; save.hidden = !canReply;
+    document.querySelector('#requestStockAttend')?.addEventListener('click', () => stockAttend(id).catch(error => showMessage(error.message,'danger')));
   }
   function filteredPlans() {
     return state.plans.filter(plan => {

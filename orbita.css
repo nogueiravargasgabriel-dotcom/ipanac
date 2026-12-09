@@ -168,3 +168,31 @@ tr.plan-blocked { background: var(--cosmic-hover); }
   .annual-month { padding: 7px; }
   .calendar-scope { grid-template-columns: minmax(0,1fr); }
 }
+
+.nav-icon-stock::before { content: ''; width: 16px; height: 15px; border: 2px solid currentColor; border-radius: 2px; }
+.nav-icon-stock::after { content: ''; position: absolute; width: 5px; height: 6px; top: 4px; border: 1px solid currentColor; }
+.stock-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin-bottom: 24px; border-bottom: 1px solid var(--border-color); padding-bottom: 20px; }
+.stock-summary span { display: block; color: var(--text-muted); font-size: 13px; }
+.stock-summary strong { display: block; font-size: 28px; margin-top: 8px; }
+.stock-tabs { display: inline-flex; max-width: 100%; margin-bottom: 20px; }
+.stock-filters { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; align-items: end; margin-bottom: 20px; }
+.stock-filters .form-control, #stockMaterialForm .form-control, #stockAttendForm .form-control { width: 100%; min-width: 0; }
+.stock-low { display: flex; gap: 8px; align-items: center; }
+.stock-table td { overflow-wrap: anywhere; }
+.stock-table td:first-child { min-width: 180px; }
+.stock-detail, .stock-facts dd { overflow-wrap: anywhere; }
+.stock-facts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.stock-facts dt { color: var(--text-muted); font-size: 12px; }
+.stock-facts dd { margin: 6px 0; }
+.stock-request-item { grid-column: 1 / -1; width: 100%; min-width: 0; border: 1px solid var(--border-color); padding: 14px; display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 12px; }
+.stock-request-item legend { color: var(--cosmic-primary); font-size: 14px; overflow-wrap: anywhere; max-width: 100%; }
+#stockMaterialForm .form-field, #stockAttendForm .form-field { min-width: 0; }
+#newStockMaterialButton[hidden] { display: none; }
+@media(max-width:600px) {
+ .stock-filters, .stock-facts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+ .stock-summary { gap: 8px; }
+ .stock-summary strong { font-size: 24px; }
+ .stock-summary span { overflow-wrap: anywhere; }
+ .stock-request-item { grid-template-columns: minmax(0,1fr); }
+ .stock-tabs .period-tab { padding-left: 10px; padding-right: 10px; }
+}

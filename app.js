@@ -5,10 +5,24 @@ const SUPABASE_ANON_KEY = 'sb_publishable_GyS2P9k07rKFr7rWJOzWIQ_LOACEUZz';
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+const inventoryReady = new Promise((resolve, reject) => {
+  const rules = document.createElement('script');
+  rules.src = new URL('inventory-utils.js', document.baseURI).href;
+  rules.onerror = () => reject(new Error('Não foi possível carregar o estoque.'));
+  rules.onload = () => {
+    const script = document.createElement('script');
+    script.src = new URL('inventory.js', document.baseURI).href;
+    script.onerror = rules.onerror;
+    script.onload = () => resolve(window.OrbitaInventory({ db, state, escapeHtml, openModal, formatDate, isAdmin, refreshApplication, showMessage, requestDetail: id => requestsReady.then(api => api.detail(id)) }));
+    document.head.append(script);
+  };
+  document.head.append(rules);
+});
+
 const requestsReady = new Promise((resolve, reject) => {
   const script = document.createElement('script');
   script.src = new URL('requests.js', document.baseURI).href;
-  script.onload = () => resolve(window.OrbitaRequests({ db, state, escapeHtml, openModal, formatDate, isAdmin, refreshApplication, showMessage }));
+  script.onload = () => resolve(window.OrbitaRequests({ db, state, escapeHtml, openModal, formatDate, isAdmin, refreshApplication, showMessage, stockAttend: id => inventoryReady.then(api => api.attend(id)) }));
   script.onerror = () => reject(new Error('Não foi possível carregar as solicitações.'));
   document.head.append(script);
 });
@@ -313,6 +327,7 @@ async function loadBaseData() {
 
   institutionalCalendar = await calendarReady;
   await institutionalCalendar.load();
+  await (await inventoryReady).load();
 
   if (!classIds.length) {
     state.students = isAdmin() ? await queryOrThrow(db.from('estudantes').select('id,nome_completo,ativo').order('nome_completo')) : [];
@@ -443,6 +458,7 @@ async function loadApplication() {
     renderDashboard(),
     renderPlans(),
     renderCalendar(),
+    inventoryReady.then(api => api.mount()),
     renderStudents(),
     renderClasses(),
     renderUsers()
@@ -463,6 +479,7 @@ async function refreshApplication() {
     renderDashboard(),
     renderPlans(),
     renderCalendar(),
+    inventoryReady.then(api => api.mount()),
     renderStudents(),
     renderClasses(),
     renderUsers()
@@ -2124,12 +2141,13 @@ function navigate(view) {
     chamada: 'Chamada diária',
     planejamentos: 'Planejamentos',
     calendario: 'Calendário Institucional',
+    estoque: 'Estoque Institucional',
     estudantes: 'Estudantes',
     turmas: 'Turmas e dias de aula',
     usuarios: 'Educadores'
   };
 
-  if (['turmas', 'usuarios', 'estudantes'].includes(view) && !isAdmin()) {
+  if (['turmas', 'usuarios', 'estudantes', 'estoque'].includes(view) && !isAdmin()) {
     showMessage('Você não tem permissão para acessar esta área.', 'danger');
     view = 'dashboard';
   }
@@ -2265,6 +2283,7 @@ bind('#importStudentsButton', 'click', () => importSpreadsheet('students'));
 bind('#importPlansButton', 'click', () => importSpreadsheet('plans'));
 bind('#newPlanButton', 'click', () => createPlan().catch(reportError));
 bind('#newCalendarEventButton', 'click', () => calendarReady.then(calendar => calendar.form()).catch(reportError));
+bind('#newStockMaterialButton', 'click', () => inventoryReady.then(stock => stock.form()).catch(reportError));
 
 document.addEventListener('click', event => {
   const dismissButton = event.target.closest('[data-dismiss-pending]');

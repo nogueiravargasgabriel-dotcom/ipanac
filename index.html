@@ -95,6 +95,9 @@
         <a class="nav-link admin-only" href="#estudantes" data-view="estudantes" hidden>
           <span class="nav-icon nav-icon-students" aria-hidden="true"><span></span></span>Estudantes
         </a>
+        <a class="nav-link admin-only" href="#estoque" data-view="estoque" hidden>
+          <span class="nav-icon nav-icon-stock" aria-hidden="true"><span></span></span>Estoque Institucional
+        </a>
         <a class="nav-link admin-only" href="#turmas" data-view="turmas" hidden>
           <span class="nav-icon nav-icon-classes" aria-hidden="true"><span></span></span>Turmas e dias de aula
         </a>
@@ -411,6 +414,14 @@
             <button id="newCalendarEventButton" class="btn btn-primary admin-only" type="button" hidden>Novo evento</button>
           </header>
           <div id="calendarWorkspace"></div>
+        </section>
+
+        <section id="view-estoque" class="spa-view" hidden>
+          <header class="page-header">
+            <div><h2 class="page-title">Estoque Institucional</h2></div>
+            <button id="newStockMaterialButton" class="btn btn-primary admin-only" type="button" hidden>＋ Cadastrar material</button>
+          </header>
+          <div id="inventoryWorkspace"></div>
         </section>
 
         <section id="view-estudantes" class="spa-view" hidden>
