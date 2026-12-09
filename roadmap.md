@@ -44,4 +44,4 @@
 - [x] Conferir o repositório e a publicação: os 21 arquivos do site batiam um a um com o envio mais recente (0ee77c47), mas a pasta pública do repositório tinha só 3 arquivos e o site entregava 404 para o visual e as telas novas; a pasta foi completada no repositório (76c15b76) e as 20 rotas do site foram conferidas no ar, todas idênticas à versão testada.
 
 - [x] Remover a grade de horários da tela inicial e uniformizar as caixas no modo escuro; 63 testes passaram, painel e caixas conferidos no navegador local e no site publicado sem nenhuma caixa clara.
-- [ ] Decidir o destino do botão "Baixar JPEG" da grade — a grade saiu da tela inicial e o código da imagem foi mantido aguardando a escolha do proprietário.
+- [x] Manter o botão de imagem da grade na tela de turmas, por escolha do proprietário; botão conferido na tela e arquivo JPEG gerado com sucesso.
