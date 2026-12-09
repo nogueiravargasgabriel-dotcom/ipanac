@@ -1,4 +1,5 @@
 # Orbita
+- [x] Corrigir o 404 do endereço principal no Vercel encaminhando para /app/; enviado ao GitHub (eb7dc81d), endereço principal confirmado com HTTP 200 e tela de entrada verificada no navegador sem erros.
 - [x] Implementar redefinição administrativa de senha para orbit@123 com confirmação e troca obrigatória; 63 testes passaram e o fluxo foi verificado no computador/celular com resposta simulada da função.
 - [ ] Atualizar a função clever-task no projeto externo e validar a redefinição com contas reais — depende da publicação manual da função pelo proprietário; o Vercel atualiza somente os arquivos do site.
 - [x] Integrar experiência nas telas atuais: filtros combinados, calendário dos planejamentos, pendências e feedback; histórico existente reutilizado. 32 testes passaram e navegação verificada no computador/celular com dados simulados; sessão real não verificada nesta etapa.
@@ -40,3 +41,7 @@
 - [x] Testar novos fluxos: 59 testes unitários e 9 de banco passaram; envio DOCX, aprovação, download de Reprografia e importação Excel verificados pelas telas com banco temporário. Enviado ao GitHub (92a6a014) e arquivos confirmados no Vercel.
 
 - [ ] Instalar orbita-agenda-avaliacoes.sql e ativar armazenamento privado no projeto externo — depende da instalação pelo proprietário; contas reais e estrutura completa do ambiente não estão acessíveis nesta sessão.
+- [x] Conferir o repositório e a publicação: os 21 arquivos do site batiam um a um com o envio mais recente (0ee77c47), mas a pasta pública do repositório tinha só 3 arquivos e o site entregava 404 para o visual e as telas novas; a pasta foi completada no repositório (76c15b76) e as 20 rotas do site foram conferidas no ar, todas idênticas à versão testada.
+
+- [x] Remover a grade de horários da tela inicial e uniformizar as caixas no modo escuro; 63 testes passaram, painel e caixas conferidos no navegador local e no site publicado sem nenhuma caixa clara.
+- [ ] Decidir o destino do botão "Baixar JPEG" da grade — a grade saiu da tela inicial e o código da imagem foi mantido aguardando a escolha do proprietário.
