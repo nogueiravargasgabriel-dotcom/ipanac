@@ -5,6 +5,14 @@ const SUPABASE_ANON_KEY = 'sb_publishable_GyS2P9k07rKFr7rWJOzWIQ_LOACEUZz';
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+const requestsReady = new Promise((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = new URL('requests.js', document.baseURI).href;
+  script.onload = () => resolve(window.OrbitaRequests({ db, state, escapeHtml, openModal, formatDate, isAdmin, refreshApplication }));
+  script.onerror = () => reject(new Error('Não foi possível carregar as solicitações.'));
+  document.head.append(script);
+});
+
 const WEEKDAYS = [
   { value: 0, label: 'Domingo' },
   { value: 1, label: 'Segunda-feira' },
@@ -1003,6 +1011,8 @@ async function saveAttendance(event) {
 
 async function renderPlans() {
   if (!$('#plansBody')) return;
+  const requests = await requestsReady;
+  await requests.load(state.plans);
 
   $('#plansBody').innerHTML = state.plans.length
     ? state.plans.map(plan => `
@@ -1012,6 +1022,7 @@ async function renderPlans() {
           <td>
             <span class="table-primary-text">${escapeHtml(plan.titulo)}</span>
             <span class="table-secondary-text">${escapeHtml(plan.descricao || '')}</span>
+            ${requests.summary(plan)}
           </td>
           <td>
             <span class="badge ${plan.status === 'realizado' ? 'badge-completed' : 'badge-pending'}">
@@ -1019,7 +1030,8 @@ async function renderPlans() {
             </span>
           </td>
           <td>
-            ${plan.status === 'pendente'
+            <button class="btn btn-secondary btn-sm" type="button" data-plan-request="${escapeHtml(plan.id)}">Solicitar recursos para esta atividade</button>
+            ${plan.status === 'pendente' && isAdmin()
               ? `<button class="btn btn-secondary btn-sm" type="button" data-complete-plan="${escapeHtml(plan.id)}">Marcar realizado</button>`
               : '—'}
           </td>
@@ -1828,8 +1840,9 @@ async function createPlan() {
   const options = availableClasses.map(turma =>
     `<option value="${escapeHtml(turma.id)}">${escapeHtml(turma.nome)}</option>`
   ).join('');
+  const requests = await requestsReady;
 
-  openModal('Novo planejamento e liberação de data', `
+  openModal('Novo planejamento e materiais', `
     <form id="planForm" class="form-grid">
       <label class="form-field full-width">
         <span class="form-label">Turma</span>
@@ -1847,6 +1860,13 @@ async function createPlan() {
         <span class="form-label">Descrição</span>
         <textarea class="form-control" name="descricao"></textarea>
       </label>
+      <label class="form-field full-width">
+        <span><input id="includePlanMaterials" type="checkbox"> Solicitar materiais e equipamentos</span>
+      </label>
+      <fieldset id="planMaterials" class="form-grid full-width" hidden disabled>
+        <legend>Materiais e equipamentos</legend>
+        ${requests.materialFields()}
+      </fieldset>
     </form>
   `, async () => {
     const form = $('#planForm');
@@ -1858,19 +1878,38 @@ async function createPlan() {
       throw new Error('Você não tem permissão para planejar essa turma.');
     }
 
-    const { error } = await db.from('planejamentos').insert({
+    const dados = {
       turma_id: turmaId,
       titulo: String(values.get('titulo') || '').trim(),
       descricao: String(values.get('descricao') || '').trim() || null,
-      data_prevista: values.get('data_prevista'),
-      status: 'pendente'
+      data_prevista: values.get('data_prevista')
+    };
+    const materiais = $('#includePlanMaterials').checked ? requests.readMaterials(form) : null;
+    const { error } = await db.rpc('orbita_criar_planejamento', {
+      dados, materiais
     });
 
-    if (error) throw error;
+    if (error) {
+      if (['PGRST202','42883'].includes(error.code)) {
+        throw new Error('Falta instalar o complemento Planejamento e Materiais no SQL Editor. Peça à coordenação o arquivo orbita-planejamento-materiais.sql.');
+      }
+      throw error;
+    }
 
     await refreshApplication();
     return true;
   });
+  const form = $('#planForm');
+  requests.bindMaterialItems(form);
+  $('#includePlanMaterials').addEventListener('change', event => {
+    const enabled = event.target.checked;
+    $('#planMaterials').hidden = !enabled;
+    $('#planMaterials').disabled = !enabled;
+    const date = form.querySelector('[name="data_utilizacao"]');
+    if (enabled && !date.value) date.value = form.querySelector('[name="data_prevista"]').value;
+    $('[data-save-modal]').textContent = enabled ? 'Salvar e enviar solicitação' : 'Salvar planejamento';
+  });
+  $('[data-save-modal]').textContent = 'Salvar planejamento';
 }
 
 function openModal(title, content, onSave) {
@@ -2249,6 +2288,10 @@ bind('#studentsBody', 'click', event => {
 });
 
 bind('#plansBody', 'click', event => {
+  const request = event.target.closest('[data-plan-request]');
+  if (request) { requestsReady.then(api => api.create(request.dataset.planRequest)).catch(reportError); return; }
+  const detail = event.target.closest('[data-request-detail]');
+  if (detail) { requestsReady.then(api => api.detail(detail.dataset.requestDetail)).catch(reportError); return; }
   const button = event.target.closest('[data-complete-plan]');
   if (button && isAdmin()) {
     markPlanCompleted(button.dataset.completePlan).catch(reportError);

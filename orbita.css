@@ -76,3 +76,30 @@ body * { letter-spacing: 0; }
   .topbar-heading { flex: 1; }
   .topbar-caption { max-width: 220px; }
 }
+.request-summary { display: grid; gap: 6px; margin-top: 12px; }
+.request-summary-button { white-space: normal; text-align: left; justify-content: flex-start; flex-wrap: wrap; max-width: 100%; }
+.request-success { color: var(--status-present); }
+.request-danger { color: var(--status-absent); }
+.request-warning { color: var(--status-late); }
+.request-neutral { color: var(--text-muted); }
+.badge.request-success, .badge.request-danger, .badge.request-warning, .badge.request-neutral { background: var(--cosmic-raised); border: 1px solid currentColor; }
+.request-item { position: relative; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; border-bottom: 1px solid var(--border-color); padding: 16px 32px 16px 0; }
+.request-item [data-remove-item] { position: absolute; right: 0; top: 18px; min-width: 28px; }
+.request-detail, .request-feedback, .request-history { overflow-wrap: anywhere; }
+.request-feedback { border-left: 3px solid currentColor; padding-left: 12px; }
+.request-history { padding-left: 20px; font-size: 13px; }
+.request-history li { padding: 8px 0; border-bottom: 1px solid var(--border-color); }
+#requestForm .form-field { min-width: 0; }
+#requestForm .form-control { min-width: 0; width: 100%; }
+@media (max-width: 600px) { .request-item { grid-template-columns: minmax(0, 1fr); } }
+
+.modal { background: var(--cosmic-surface); color: var(--text-main); }
+.modal-header, .modal-footer { border-color: var(--border-color); }
+#addRequestItem { align-self: start; justify-self: start; grid-column: 1 / -1; }
+#planMaterials { min-width: 0; margin: 0; padding: 16px 0 0; border: 0; border-top: 1px solid var(--border-color); }
+#planMaterials[hidden] { display: none; }
+#planMaterials legend { color: var(--cosmic-primary); padding: 0 8px 0 0; }
+#planMaterials .form-field, #planMaterials .form-control { min-width: 0; }
+#planMaterials { grid-column: 1 / -1; width: 100%; }
+#planMaterials > .full-width { grid-column: 1 / -1; }
+#planForm .form-field > span:has(input[type="checkbox"]) { background: var(--cosmic-surface); }

@@ -47,7 +47,7 @@ window.IPANACBulk = {
   }
 
   function minutes(value) {
-    const match = /^(\d{2}):(\d{2})$/.exec(String(value || ''));
+    const match = /^(\d{2}):(\d{2})(?::00)?$/.exec(String(value || ''));
     if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) {
       throw new Error('Informe um horário válido.');
     }
@@ -97,6 +97,38 @@ window.IPANACBulk = {
       });
     },
 
+    materialRequest(request) {
+      if (!String(request.planejamento_id || '').trim()) throw new Error('Vincule a solicitação a um planejamento.');
+      validDate(request.data_utilizacao);
+      const justificativa = String(request.justificativa || '').trim();
+      if (!justificativa) throw new Error('Informe a justificativa pedagógica.');
+      return {
+        planejamento_id: request.planejamento_id,
+        data_utilizacao: request.data_utilizacao,
+        justificativa,
+        itens: this.materialItems(request.itens)
+      };
+    },
+
+    spaceRequest(request) {
+      if (!String(request.planejamento_id || '').trim()) throw new Error('Vincule a reserva a um planejamento.');
+      const espaco = String(request.espaco || '').trim();
+      if (!espaco) throw new Error('Informe o espaço desejado.');
+      const participantes = Number(request.participantes);
+      if (!Number.isInteger(participantes) || participantes <= 0) throw new Error('Informe um número de participantes maior que zero.');
+      this.reservationInterval(request);
+      return {
+        planejamento_id: request.planejamento_id,
+        espaco,
+        data_utilizacao: request.data_utilizacao,
+        horario_inicio: request.horario_inicio,
+        horario_fim: request.horario_fim,
+        participantes,
+        descricao: String(request.descricao || '').trim(),
+        necessidades_adicionais: String(request.necessidades_adicionais || '').trim()
+      };
+    },
+
     reservationInterval(reservation) {
       validDate(reservation.data_utilizacao);
       const inicio = minutes(reservation.horario_inicio);
@@ -107,9 +139,10 @@ window.IPANACBulk = {
 
     reservationConflicts(reservations, candidate) {
       const interval = this.reservationInterval(candidate);
-      const occupiedStatuses = new Set(['pendente', 'aprovada', 'aprovada_parcialmente', 'em_atendimento', 'concluida']);
+      const occupiedStatuses = new Set(['pendente', 'ajustes_solicitados', 'aprovada', 'aprovada_parcialmente', 'em_atendimento', 'concluida']);
+      const spaceKey = row => row.espaco_id || String(row.espaco || '').trim().toLocaleLowerCase('pt-BR');
       return (reservations || []).filter(item => {
-        if (item.id === candidate.id || item.espaco_id !== candidate.espaco_id || item.data_utilizacao !== candidate.data_utilizacao || !occupiedStatuses.has(item.status)) return false;
+        if (item.id === candidate.id || spaceKey(item) !== spaceKey(candidate) || item.data_utilizacao !== candidate.data_utilizacao || !occupiedStatuses.has(item.status)) return false;
         const other = this.reservationInterval(item);
         return interval.inicio < other.fim && interval.fim > other.inicio;
       });
