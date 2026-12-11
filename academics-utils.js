@@ -87,6 +87,7 @@ window.OrbitaAcademicRules = (() => {
     }
     return out.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   }
+  const uploadLessons=(lessons,role,userId)=>role==='professor'?lessons.filter(a=>a.professor_id===userId&&a.dia_avaliacao===true&&a.situacao==='ativo').slice().sort((a,b)=>String(a.data_aula).localeCompare(String(b.data_aula))):[];
   const unread=(items,seen)=>items.filter(n=>!seen.has(n.key)).length;
-  return {flag,date,time,importData,docx,notifications,unread};
+  return {flag,date,time,importData,docx,notifications,unread,uploadLessons};
 })();

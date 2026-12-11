@@ -50,3 +50,5 @@ use the editor.
 - Compute automatic Brazilian holiday and weekend markings through pure helpers in bulk-utils.js; display them without database inserts or changing institutional blocking rules, so calendar navigation works independently of persistence.
 - Derive notifications and dashboard signals from already-authorized exam and request rows through pure helpers in academics-utils.js; read state stays per device, so no new table or broader read access is needed.
 - Install print completion through orbita-impressao-reprografia.sql; only the Reprografia RPC sets it, and any later status change clears it so a re-decided exam cannot appear printed.
+
+- Reuse the existing private DOCX upload pipeline from both Agenda and Avaliações; select only active evaluation lessons owned by the teacher, so navigation never broadens upload permissions.

@@ -48,3 +48,5 @@
 - [x] Manter o botão de imagem da grade na tela de turmas, por escolha do proprietário; botão conferido na tela e arquivo JPEG gerado com sucesso.
 - [x] Sininho de notificações, avisos com ícones na tela inicial, reenvio direto de provas devolvidas e conclusão de impressão pela Reprografia; 133 testes passaram e os três perfis foram conferidos no navegador.
 - [ ] Executar orbita-impressao-reprografia.sql no SQL Editor do banco do Orbita para liberar o botão "Marcar como concluída" (aguarda o proprietário).
+
+- [x] Disponibilizar envio DOCX diretamente na aba Avaliações: 27 testes passaram e seleção, anexo e retorno pendente foram verificados em computador/celular com dados fictícios; conta real não disponível nesta sessão.
