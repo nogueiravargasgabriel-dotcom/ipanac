@@ -52,3 +52,5 @@ use the editor.
 - Install print completion through orbita-impressao-reprografia.sql; only the Reprografia RPC sets it, and any later status change clears it so a re-decided exam cannot appear printed.
 
 - Reuse the existing private DOCX upload pipeline from both Agenda and Avaliações; select only active evaluation lessons owned by the teacher, so navigation never broadens upload permissions.
+
+- Create evaluation days through the existing aulaForm and orbita_salvar_aula operation, defaulting the evaluation flag only for the dedicated admin action; list scheduled evaluation days independently of submitted files so successful scheduling stays visible.

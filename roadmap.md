@@ -50,3 +50,6 @@
 - [ ] Executar orbita-impressao-reprografia.sql no SQL Editor do banco do Orbita para liberar o botão "Marcar como concluída" (aguarda o proprietário).
 
 - [x] Disponibilizar envio DOCX diretamente na aba Avaliações: 27 testes passaram e seleção, anexo e retorno pendente foram verificados em computador/celular com dados fictícios; conta real não disponível nesta sessão.
+
+- [x] Disponibilizar cadastro explícito de Dia de Avaliação para admin na aba Avaliações e mostrar os dias cadastrados; 21 testes passaram e cadastro/retorno foram verificados em computador e celular com respostas simuladas.
+- [ ] Diagnosticar eventual erro de gravação de Dia de Avaliação na conta real — aguarda mensagem ou captura do proprietário; sessão externa não disponível.
