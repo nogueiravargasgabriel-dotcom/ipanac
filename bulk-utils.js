@@ -84,6 +84,37 @@ window.OrbitaBulk = {
   }
 
   window.OrbitaOperations = {
+    nationalHolidays(year) {
+      if (!Number.isInteger(year) || year < 1900 || year > 9999) throw new Error('Ano inválido.');
+      // Gregorian Easter (Meeus/Jones/Butcher); Paixão de Cristo is two days earlier.
+      const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+      const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31);
+      const day = (h + l - 7 * m + 114) % 31 + 1;
+      const fixed = [
+        ['01-01', 'Confraternização Universal'], ['04-21', 'Tiradentes'],
+        ['05-01', 'Dia do Trabalho'], ['09-07', 'Independência do Brasil'],
+        ['10-12', 'Nossa Senhora Aparecida'], ['11-02', 'Finados'],
+        ['11-15', 'Proclamação da República'], ['12-25', 'Natal']
+      ];
+      if (year >= 2024) fixed.push(['11-20', 'Dia Nacional de Zumbi e da Consciência Negra']);
+      return [
+        ...fixed.map(([date, nome]) => ({ data: `${year}-${date}`, nome })),
+        { data: dateText(addDays(new Date(Date.UTC(year, month - 1, day)), -2)), nome: 'Paixão de Cristo' }
+      ].sort((left, right) => left.data.localeCompare(right.data));
+    },
+    automaticCalendarDay(text) {
+      const date = validDate(text);
+      const weekday = date.getUTCDay();
+      return {
+        weekend: weekday === 0 || weekday === 6,
+        weekday,
+        holidays: this.nationalHolidays(date.getUTCFullYear()).filter(holiday => holiday.data === text)
+      };
+    },
     calendarEvent(event) {
       const nome = String(event.nome || '').trim();
       if (!nome || nome.length > 200) throw new Error('Informe o nome do evento com até 200 caracteres.');

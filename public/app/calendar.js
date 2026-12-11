@@ -116,10 +116,14 @@ window.OrbitaCalendar = function({ db, state, escapeHtml: esc, openModal, format
     const events = visibleRows();
     const cells = Array.from({length:days},(_,index) => {
       const date = `${year}-${String(month+1).padStart(2,'0')}-${String(index+1).padStart(2,'0')}`;
+      const automatic = window.OrbitaOperations.automaticCalendarDay(date);
+      const holidayNames = automatic.holidays.map(holiday => holiday.nome);
       const daily = onDate(events,date);
       const blocked = daily.some(event => event.situacao === 'ativo' && event.bloqueia_aulas);
-      if (annual) return `<span class="annual-day ${blocked ? 'is-blocked' : daily.length ? 'has-event' : ''}" title="${esc(daily.map(event => event.nome).join(', '))}">${index+1}</span>`;
-      return `<div class="institutional-day ${blocked ? 'is-blocked' : ''}"><strong>${index+1}</strong>${daily.slice(0,2).map(event => `<button class="calendar-event-chip ${event.situacao === 'cancelado' ? 'is-canceled' : ''}" type="button" data-calendar-event="${esc(event.id)}" title="${esc(event.nome)}">${esc(event.nome)}</button>`).join('')}${daily.length > 2 ? `<span class="text-muted">+${daily.length-2} registro(s)</span>` : ''}</div>`;
+      const classes = `${automatic.weekend ? 'is-weekend' : ''} ${holidayNames.length ? 'is-national-holiday' : ''} ${blocked ? 'is-blocked' : daily.length ? 'has-event' : ''}`;
+      const description = [...(automatic.weekend ? [automatic.weekday === 6 ? 'Sábado' : 'Domingo'] : []), ...holidayNames, ...daily.map(event => event.nome)].join(', ');
+      if (annual) return `<span class="annual-day ${classes}" title="${esc(description)}" aria-label="${esc(`${formatDate(date)}${description ? ': ' + description : ''}`)}">${index+1}</span>`;
+      return `<div class="institutional-day ${classes}" data-calendar-date="${date}" title="${esc(description)}"><strong>${index+1}</strong>${holidayNames.length ? `<button class="calendar-holiday-label" type="button" data-calendar-holiday="${date}" title="${esc(holidayNames.join(', '))}" aria-label="${esc(holidayNames.join(', '))}"><span class="holiday-full-name">${esc(holidayNames.join(', '))}</span><span class="holiday-short-name">Feriado</span></button>` : ''}${daily.slice(0,2).map(event => `<button class="calendar-event-chip ${event.situacao === 'cancelado' ? 'is-canceled' : ''}" type="button" data-calendar-event="${esc(event.id)}" title="${esc(event.nome)}">${esc(event.nome)}</button>`).join('')}${daily.length > 2 ? `<span class="text-muted">+${daily.length-2} registro(s)</span>` : ''}</div>`;
     }).join('');
     return `<div class="${annual ? 'annual-mini-grid' : 'institutional-calendar-grid'}">${['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(day => `<span class="calendar-weekday">${day}</span>`).join('')}${Array.from({length:first.getDay()},() => '<span aria-hidden="true"></span>').join('')}${cells}</div>`;
   }
@@ -139,6 +143,7 @@ window.OrbitaCalendar = function({ db, state, escapeHtml: esc, openModal, format
     root.innerHTML = `${unavailable ? `<div class="alert alert-warning">${installationContent()}</div>` : ''}
       <div class="institutional-filters"><label class="form-field"><span class="form-label">Turma</span><select class="form-control" data-calendar-filter="turma"><option value="">Todas as turmas</option>${state.classes.map(turma => `<option value="${esc(turma.id)}" ${filters.turma === turma.id ? 'selected' : ''}>${esc(turma.nome)}</option>`).join('')}</select></label><label class="form-field"><span class="form-label">Categoria</span><select class="form-control" data-calendar-filter="categoria"><option value="">Todas</option>${categoryOptions(filters.categoria)}</select></label><label class="form-field"><span class="form-label">Situação</span><select class="form-control" data-calendar-filter="situacao"><option value="">Todas</option><option value="ativo" ${filters.situacao === 'ativo' ? 'selected' : ''}>Ativo</option><option value="cancelado" ${filters.situacao === 'cancelado' ? 'selected' : ''}>Cancelado</option></select></label><button class="btn btn-quiet" type="button" data-calendar-clear>Limpar filtros</button></div>
       <div class="calendar-summary" aria-label="Aulas previstas em ${year}"><article><span>Aulas pela grade</span><strong>${summary.previstas}</strong></article><article><span>Datas bloqueadas</span><strong>${summary.bloqueadas}</strong></article><article><span>Aulas para execução</span><strong>${summary.executaveis}</strong></article></div>
+      <div class="calendar-legend"><span class="weekend-legend">Final de semana</span><span class="holiday-legend">Feriado nacional</span><span class="blocked-legend">Bloqueio institucional</span></div>
       <div class="planning-toolbar"><div class="period-filter-tabs" role="group" aria-label="Visualização do calendário"><button class="period-tab ${view === 'mensal' ? 'active' : ''}" type="button" data-calendar-view="mensal" aria-pressed="${view === 'mensal'}">Mensal</button><button class="period-tab ${view === 'anual' ? 'active' : ''}" type="button" data-calendar-view="anual" aria-pressed="${view === 'anual'}">Anual</button></div><span class="text-muted">${visibleRows().length} registro(s)</span></div>
       ${view === 'mensal' ? `<section><div class="planning-toolbar"><button class="btn btn-secondary" type="button" data-calendar-step="-1" aria-label="Mês anterior">‹</button><h3>${esc(cursor.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}))}</h3><div><button class="btn btn-quiet" type="button" data-calendar-today>Hoje</button><button class="btn btn-secondary" type="button" data-calendar-step="1" aria-label="Próximo mês">›</button></div></div>${monthGrid(year,cursor.getMonth())}</section>` : `<section><div class="planning-toolbar"><button class="btn btn-secondary" type="button" data-calendar-step="-12" aria-label="Ano anterior">‹</button><h3>${year}</h3><button class="btn btn-secondary" type="button" data-calendar-step="12" aria-label="Próximo ano">›</button></div><div class="annual-calendar-grid">${Array.from({length:12},(_,month) => `<button class="annual-month" type="button" data-calendar-month="${month}"><strong>${esc(new Date(year,month,1).toLocaleDateString('pt-BR',{month:'long'}))}</strong>${monthGrid(year,month,true)}</button>`).join('')}</div></section>`}
       <p class="text-muted">Dias bloqueados permanecem visíveis. Eventos e formações são informativos; cancelamentos removem o bloqueio sem apagar o histórico.</p>`;
@@ -159,6 +164,14 @@ window.OrbitaCalendar = function({ db, state, escapeHtml: esc, openModal, format
       else if (button.hasAttribute('data-calendar-today')) cursor = new Date(new Date().getFullYear(),new Date().getMonth(),1);
       else if (button.hasAttribute('data-calendar-clear')) Object.keys(filters).forEach(key => filters[key] = '');
       else if (button.dataset.calendarMonth !== undefined) { cursor = new Date(cursor.getFullYear(),Number(button.dataset.calendarMonth),1); view = 'mensal'; }
+      else if (button.dataset.calendarHoliday) {
+        const date = button.dataset.calendarHoliday;
+        const names = window.OrbitaOperations.automaticCalendarDay(date).holidays.map(holiday => holiday.nome);
+        openModal(names.join(', '), `<p>${esc(formatDate(date))}</p><p>Feriado nacional brasileiro</p>`, async () => true);
+        const save = document.querySelector('[data-save-modal]');
+        if (save) save.hidden = true;
+        return;
+      }
       else if (button.dataset.calendarEvent) { detail(button.dataset.calendarEvent).catch(error => showMessage(error.message,'danger')); return; }
       else return;
       mount();

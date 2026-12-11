@@ -209,3 +209,77 @@ tr.plan-blocked { background: var(--cosmic-hover); }
 #newAcademicLessonButton[hidden], #importAcademicScheduleButton[hidden], #activateAcademicStorageButton[hidden] { display: none; }
 #academicLessonForm .form-field { min-width: 0; }
 @media(max-width:600px) { .academic-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .academic-lesson, .academic-exam-row { flex-wrap: wrap; } .academic-lesson > div, .academic-exam-row > div { flex-basis: 100%; } }
+
+/* ============================================================
+   Consistência do modo escuro: caixas que a folha legada pinta de claro
+   ============================================================ */
+
+.user-avatar { background: var(--cosmic-raised); border: 1px solid var(--border-color); color: var(--cosmic-primary); }
+.btn-quiet:hover:not(:disabled) { background: var(--cosmic-hover); color: var(--cosmic-primary); }
+.btn-card-toggle { background: var(--cosmic-raised); color: var(--text-muted); }
+.btn-card-toggle:hover { background: var(--cosmic-hover); border-color: var(--cosmic-primary); color: var(--cosmic-primary); }
+.sidebar-toggle:hover { background: var(--cosmic-hover); }
+
+.badge-present, .badge-completed { background: var(--cosmic-raised); border: 1px solid var(--status-present); color: var(--status-present); }
+.badge-absent { background: var(--cosmic-raised); border: 1px solid var(--status-absent); color: var(--status-absent); }
+.badge-late, .badge-pending { background: var(--cosmic-raised); border: 1px solid var(--status-late); color: var(--status-late); }
+.badge-justified { background: var(--cosmic-raised); border: 1px solid var(--status-justified); color: var(--status-justified); }
+.badge-neutral { background: var(--cosmic-raised); border: 1px solid var(--border-color); color: var(--text-muted); }
+.badge-class-day { background: var(--cosmic-hover); border: 1px solid var(--cosmic-border); color: var(--cosmic-primary); }
+
+.alert-warning { background: var(--cosmic-raised); border-color: var(--status-late); color: var(--status-late); }
+.alert-info { background: var(--cosmic-raised); border-color: var(--cosmic-primary); color: var(--cosmic-primary); }
+.alert-danger { background: var(--cosmic-raised); border-color: var(--status-absent); color: var(--status-absent); }
+.alert-success { background: var(--cosmic-raised); border: 1px solid var(--status-present); color: var(--status-present); }
+
+.status-option { background: var(--cosmic-surface); color: var(--text-muted); }
+.status-option:hover { border-color: var(--cosmic-primary); color: var(--cosmic-primary); }
+.status-option.selected { background: var(--cosmic-raised); box-shadow: inset 0 0 0 1px currentColor; }
+.status-option.selected[data-status='P'] { background: var(--cosmic-raised); border-color: var(--status-present); color: var(--status-present) !important; }
+.status-option.selected[data-status='F'] { background: var(--cosmic-raised); border-color: var(--status-absent); color: var(--status-absent) !important; }
+.status-option.selected[data-status='A'] { background: var(--cosmic-raised); border-color: var(--status-late); color: var(--status-late) !important; }
+.status-option.selected[data-status='J'] { background: var(--cosmic-raised); border-color: var(--status-justified); color: var(--status-justified) !important; }
+
+.modal .form-field > span:has(input[type="checkbox"]) { background: var(--cosmic-surface); color: var(--text-main); }
+
+.schedule-days-bar { background: var(--cosmic-surface); border-color: var(--border-color); }
+.day-chip { background: var(--cosmic-raised); border-color: var(--border-color); color: var(--text-muted); }
+.day-chip .day-time, .day-chip .day-badge-dot { color: var(--cosmic-primary); }
+.day-chip.active { background: var(--cosmic-primary); border-color: var(--cosmic-primary); color: var(--cosmic-background); box-shadow: none; }
+.day-chip.active .day-time, .day-chip.active .day-badge-dot { color: var(--cosmic-background); }
+
+.pending-alert-card { background: var(--cosmic-surface); border-left-color: var(--status-absent) !important; box-shadow: none; }
+.pending-alert-card .card-header { border-bottom-color: var(--border-color); }
+.pending-list-item { background: var(--cosmic-raised); border-color: var(--border-color); }
+.pending-info-title { color: var(--status-absent); }
+.pending-info-subtitle, .pending-dismiss { color: var(--text-muted); }
+.pending-dismiss:hover { color: var(--cosmic-primary); }
+
+.student-stat { background: var(--cosmic-raised); border: 1px solid var(--border-color); }
+.legend-item { background: var(--cosmic-raised); }
+.movement-kpi-card { background: var(--cosmic-surface); }
+.movement-item-pill { background: var(--cosmic-raised); }
+.movement-icon-circle.icon-inserted { background: var(--cosmic-raised); color: var(--status-present); }
+.movement-icon-circle.icon-inactivated { background: var(--cosmic-raised); color: var(--status-absent); }
+.movement-icon-circle.icon-balance { background: var(--cosmic-raised); color: var(--cosmic-violet); }
+.movement-badge-inserted { background: var(--cosmic-raised); color: var(--status-present); }
+.movement-badge-inactivated { background: var(--cosmic-raised); color: var(--status-absent); }
+
+.header-icon-wrap.icon-cyan { background: var(--cosmic-hover); color: var(--cosmic-primary); }
+.header-icon-wrap.icon-purple { background: var(--cosmic-hover); color: var(--cosmic-violet); }
+.header-icon-wrap.icon-emerald { background: var(--cosmic-hover); color: var(--status-present); }
+.header-icon-wrap.icon-danger { background: var(--cosmic-hover); color: var(--status-absent); }
+
+.institutional-day.is-weekend, .annual-day.is-weekend { background: var(--cosmic-raised); }
+.institutional-day.is-national-holiday { border-color: var(--accent-gold); }
+.annual-day.is-national-holiday { color: var(--accent-gold); outline: 1px solid var(--accent-gold); }
+.institutional-day.is-blocked { border-color: var(--status-absent); }
+.calendar-holiday-label { display: block; width: 100%; margin-top: 6px; padding: 0; border: 0; background: transparent; color: var(--accent-gold); font: inherit; font-size: 11px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.calendar-holiday-label:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.holiday-short-name { display: none; }
+.calendar-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--text-muted); }
+.calendar-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.calendar-legend > span::before { content: ''; width: 10px; height: 10px; border: 1px solid var(--border-color); background: var(--cosmic-raised); }
+.calendar-legend .holiday-legend::before { border-color: var(--accent-gold); }
+.calendar-legend .blocked-legend::before { border-color: var(--status-absent); }
+@media(max-width:600px) { .holiday-full-name { display: none; } .holiday-short-name { display: inline; } .calendar-holiday-label { font-size: 9px; } }

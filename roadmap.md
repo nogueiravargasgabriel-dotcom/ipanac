@@ -1,4 +1,5 @@
 # Orbita
+- [x] Marcar automaticamente finais de semana e feriados nacionais brasileiros nas visões mensal e anual, sem inserções no banco; 38 testes passaram e marcações/detalhes foram conferidos no computador e celular; regras de bloqueio institucional preservadas.
 - [x] Corrigir o 404 do endereço principal no Vercel encaminhando para /app/; enviado ao GitHub (eb7dc81d), endereço principal confirmado com HTTP 200 e tela de entrada verificada no navegador sem erros.
 - [x] Implementar redefinição administrativa de senha para orbit@123 com confirmação e troca obrigatória; 63 testes passaram e o fluxo foi verificado no computador/celular com resposta simulada da função.
 - [ ] Atualizar a função clever-task no projeto externo e validar a redefinição com contas reais — depende da publicação manual da função pelo proprietário; o Vercel atualiza somente os arquivos do site.
