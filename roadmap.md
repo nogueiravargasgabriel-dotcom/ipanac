@@ -46,3 +46,5 @@
 
 - [x] Remover a grade de horários da tela inicial e uniformizar as caixas no modo escuro; 63 testes passaram, painel e caixas conferidos no navegador local e no site publicado sem nenhuma caixa clara.
 - [x] Manter o botão de imagem da grade na tela de turmas, por escolha do proprietário; botão conferido na tela e arquivo JPEG gerado com sucesso.
+- [x] Sininho de notificações, avisos com ícones na tela inicial, reenvio direto de provas devolvidas e conclusão de impressão pela Reprografia; 133 testes passaram e os três perfis foram conferidos no navegador.
+- [ ] Executar orbita-impressao-reprografia.sql no SQL Editor do banco do Orbita para liberar o botão "Marcar como concluída" (aguarda o proprietário).

@@ -66,5 +66,27 @@ window.OrbitaAcademicRules = (() => {
     } catch(e) {throw new Error(`Arquivo DOCX inválido: ${e.message}`);}
     return true;
   }
-  return {flag,date,time,importData,docx};
+  // Avisos derivados dos registros visíveis; a chave muda quando a situação muda.
+  function notifications({role,userId,exams=[],lessons=[],requests=[]}) {
+    const out=[];const title=id=>lessons.find(a=>a.id===id)?.titulo||'Avaliação';
+    for(const e of exams){
+      if(!e.enviado||!e.atual)continue;const at=e.atualizado_em||e.criado_em;const key=`exam:${e.id}:${e.status}:${e.impressa_em?'impressa':''}`;const base={key,at,target:{kind:'exam',id:e.id},text:`${title(e.aula_id)} · ${e.nome_arquivo} · versão ${e.versao}`};
+      if(role==='admin'){
+        if(e.status==='pendente')out.push({...base,tone:'warning',icon:'upload',title:'Prova enviada para aprovação',group:'exam_pending'});
+        else if(e.status==='aprovada'&&e.impressa_em)out.push({...base,tone:'success',icon:'printer',title:'Impressão concluída pela Reprografia',group:'printed'});
+      } else if(role==='professor'&&e.professor_id===userId){
+        if(['recusada','ajustes_solicitados'].includes(e.status))out.push({...base,tone:e.status==='recusada'?'danger':'warning',icon:'return',title:e.status==='recusada'?'Prova rejeitada pela coordenação':'Prova devolvida para ajustes',text:e.devolutiva||base.text,group:'exam_returned'});
+        else if(e.status==='aprovada'&&e.impressa_em)out.push({...base,tone:'success',icon:'printer',title:'Impressão pronta',group:'printed'});
+        else if(e.status==='aprovada')out.push({...base,tone:'success',icon:'check',title:'Prova aprovada e enviada à Reprografia',group:'exam_approved'});
+      } else if(role==='reprografia'&&e.status==='aprovada'&&!e.impressa_em)out.push({...base,tone:'warning',icon:'printer',title:'Prova liberada para impressão',group:'to_print'});
+    }
+    for(const r of requests){
+      const base={key:`request:${r.id}:${r.status}`,at:r.atualizado_em||r.criado_em,target:{kind:'request',id:r.id},text:r.categoria==='materiais'?'Materiais e equipamentos':`Espaço: ${r.espaco||''}`};
+      if(role==='admin'&&r.status==='pendente')out.push({...base,tone:'warning',icon:'request',title:'Nova solicitação de recursos',group:'request_pending'});
+      if(role==='professor'&&r.solicitante_id===userId&&!['pendente','cancelada'].includes(r.status))out.push({...base,tone:r.status==='recusada'?'danger':['aprovada','concluida','em_atendimento'].includes(r.status)?'success':'warning',icon:'request',title:'Solicitação respondida pela coordenação',text:r.devolutiva||base.text,group:'request_answered'});
+    }
+    return out.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  }
+  const unread=(items,seen)=>items.filter(n=>!seen.has(n.key)).length;
+  return {flag,date,time,importData,docx,notifications,unread};
 })();

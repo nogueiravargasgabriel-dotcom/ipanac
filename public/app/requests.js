@@ -137,7 +137,7 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
     document.querySelector('#plansBody').closest('article').hidden = view !== 'lista';
   }
   return {
-    filteredPlans, mountWorkspace,
+    filteredPlans, mountWorkspace, rows: () => rows,
     materialFields: () => categoryFields('materiais', { data_prevista: '' }),
     bindMaterialItems(form) {
       form.addEventListener('click', event => {

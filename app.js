@@ -69,8 +69,6 @@ const state = {
   accessRole: null,
   selectedClasses: new Set(),
   selectedStudents: new Set(),
-  scheduleMode: 'week',
-  scheduleDay: new Date().getDay(),
   classes: [],
   students: [],
   studentClasses: [],
@@ -79,6 +77,8 @@ const state = {
   lessons: [],
   attendance: [],
   classDays: [],
+  scheduleMode: 'week',
+  scheduleDay: new Date().getDay(),
   attendanceEditable: false,
   showInactiveStudents: false,
   dismissedPending: new Set(JSON.parse(localStorage.getItem('nac-dismissed-pending') || '[]')),
@@ -474,7 +474,7 @@ function populateClassSelects() {
 
 async function loadApplication() {
   await loadBaseData();
-  if (state.accessRole === 'reprografia') { (await academicReady).mount(); return; }
+  if (state.accessRole === 'reprografia') { (await academicReady).mount(); renderNotifications(); return; }
   populateClassSelects();
 
   await Promise.all([
@@ -487,6 +487,7 @@ async function loadApplication() {
     renderClasses(),
     renderUsers()
   ]);
+  renderNotifications();
 
   if ($('#attendanceDate')) {
     $('#attendanceDate').value ||= todayLocal();
@@ -497,7 +498,7 @@ async function loadApplication() {
 
 async function refreshApplication() {
   await loadBaseData();
-  if (state.accessRole === 'reprografia') { (await academicReady).mount(); return; }
+  if (state.accessRole === 'reprografia') { (await academicReady).mount(); renderNotifications(); return; }
   populateClassSelects();
 
   await Promise.all([
@@ -510,8 +511,73 @@ async function refreshApplication() {
     renderClasses(),
     renderUsers()
   ]);
+  renderNotifications();
 
   await loadAttendanceForm();
+}
+
+// Avisos derivados dos registros já autorizados para o usuário; a leitura fica neste aparelho.
+const notifyIcons = {
+  upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
+  return: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  printer: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  request: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><path d="M9 11h6M9 15h4"/>'
+};
+const notifyIcon = name => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${notifyIcons[name] || notifyIcons.check}</svg>`;
+let notificationItems = [];
+const seenKey = () => `orbita-notificacoes-vistas-${state.user?.id || ''}`;
+function seenNotifications() {
+  try { return new Set(JSON.parse(localStorage.getItem(seenKey()) || '[]')); } catch { return new Set(); }
+}
+async function renderNotifications() {
+  if (!state.user) return;
+  const [academic, requests] = await Promise.all([academicReady, requestsReady.catch(() => null)]);
+  const role = isAdmin() ? 'admin' : state.accessRole === 'reprografia' ? 'reprografia' : 'professor';
+  notificationItems = window.OrbitaAcademicRules.notifications({ role, userId: state.user.id, exams: academic.exams(), lessons: academic.lessons(), requests: role === 'reprografia' ? [] : (requests?.rows() || []) });
+  const unread = window.OrbitaAcademicRules.unread(notificationItems, seenNotifications());
+  const count = $('#notifyCount');
+  if (count) { count.hidden = !unread; count.textContent = unread > 9 ? '9+' : String(unread); }
+  $('#notifyButton')?.setAttribute('aria-label', unread ? `Notificações: ${unread} nova(s)` : 'Notificações');
+  if (!$('#notifyPanel')?.hidden) drawNotificationPanel();
+  renderDashboardSignals(role);
+}
+function drawNotificationPanel(previouslySeen = seenNotifications()) {
+  const panel = $('#notifyPanel');
+  if (!panel) return;
+  panel.innerHTML = `<header class="notify-head"><strong>Notificações</strong><span class="text-muted">${notificationItems.length ? `${notificationItems.length} aviso(s)` : ''}</span></header>${notificationItems.length ? `<ul class="notify-list">${notificationItems.slice(0, 30).map(item => `<li><button class="notify-item tone-${item.tone}" type="button" data-notify-kind="${escapeHtml(item.target.kind)}" data-notify-id="${escapeHtml(item.target.id)}"><span class="notify-icon">${notifyIcon(item.icon)}</span><span class="notify-text"><strong>${escapeHtml(item.title)}${previouslySeen.has(item.key) ? '' : ' <span class="notify-new">Novo</span>'}</strong><span class="table-secondary-text">${escapeHtml(item.text)}</span><span class="table-secondary-text">${escapeHtml(item.at ? new Date(item.at).toLocaleString('pt-BR') : '')}</span></span></button></li>`).join('')}</ul>` : '<p class="text-muted notify-empty">Nenhuma novidade por aqui.</p>'}`;
+}
+function toggleNotifications(open) {
+  const panel = $('#notifyPanel');
+  const button = $('#notifyButton');
+  if (!panel || !button) return;
+  panel.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const before = seenNotifications();
+  drawNotificationPanel(before);
+  localStorage.setItem(seenKey(), JSON.stringify([...new Set([...before, ...notificationItems.map(item => item.key)])].slice(-400)));
+  $('#notifyCount').hidden = true;
+  $('#notifyButton').setAttribute('aria-label', 'Notificações');
+}
+async function openNotificationTarget(kind, id) {
+  toggleNotifications(false);
+  if (kind === 'request') { (await requestsReady).detail(id); return; }
+  const academic = await academicReady;
+  navigate(state.accessRole === 'reprografia' ? 'reprografia' : 'agenda');
+  if (state.accessRole === 'reprografia') return;
+  academic.showExams('');
+  await academic.detail(id);
+}
+function renderDashboardSignals(role) {
+  const root = $('#dashboardSignals');
+  if (!root) return;
+  const groups = role === 'admin'
+    ? [['exam_pending', 'Provas para aprovar', 'upload', 'warning', 'pendente'], ['request_pending', 'Solicitações pendentes', 'request', 'warning', null]]
+    : [['exam_returned', 'Provas devolvidas', 'return', 'danger', ''], ['exam_approved', 'Aguardando impressão', 'check', 'success', 'aprovada'], ['printed', 'Impressões prontas', 'printer', 'success', 'aprovada'], ['request_answered', 'Solicitações respondidas', 'request', 'success', null]];
+  const cards = groups.map(([group, label, icon, tone, status]) => ({ group, label, icon, tone, status, items: notificationItems.filter(item => item.group === group) })).filter(card => card.items.length || role === 'admin');
+  root.hidden = !cards.length;
+  root.innerHTML = cards.map(card => `<button class="dashboard-signal tone-${card.items.length ? card.tone : 'neutral'}" type="button" data-signal-group="${card.group}"${card.status !== null ? ` data-signal-status="${card.status}"` : ''}><span class="notify-icon">${notifyIcon(card.icon)}</span><span><strong class="dashboard-signal-count">${card.items.length}</strong><span class="dashboard-signal-label">${escapeHtml(card.label)}</span></span></button>`).join('');
 }
 
 
@@ -568,7 +634,7 @@ function pendingAttendanceItems() {
       const date = dateObject.toISOString().slice(0, 10);
       const key = `${classDay.turma_id}|${date}`;
       if (plannedDates.has(key)) continue;
-      addPending(classDay.turma_id, date, 'Aula prevista pela grade semanal');
+      addPending(classDay.turma_id, date, 'Aula prevista no dia da turma');
     }
   }
 
@@ -615,34 +681,6 @@ function scheduleDays() {
   const days = isAdmin() ? WEEKDAYS : window.OrbitaBulk.professorScheduleDays(WEEKDAYS,state.classDays,state.classes,state.user?.id);
   if (!days.some(day => day.value === state.scheduleDay)) state.scheduleDay = days[0]?.value ?? 0;
   return state.scheduleMode === 'day' ? days.filter(day => day.value === state.scheduleDay) : days;
-}
-
-function renderWeeklySchedule() {
-  const root = $('#weeklyScheduleCard');
-  if (!root) return;
-  const allowedDays = isAdmin() ? WEEKDAYS : window.OrbitaBulk.professorScheduleDays(WEEKDAYS,state.classDays,state.classes,state.user?.id);
-  $('#scheduleDay').innerHTML = allowedDays.map(day => `<option value="${day.value}">${escapeHtml(day.label)}</option>`).join('');
-  scheduleDays();
-  $('#scheduleDay').hidden = state.scheduleMode !== 'day';
-  $('#scheduleDay').value = String(state.scheduleDay);
-  $$('[data-schedule-mode]').forEach(button => {
-    button.classList.toggle('active', button.dataset.scheduleMode === state.scheduleMode);
-    button.setAttribute('aria-pressed', String(button.dataset.scheduleMode === state.scheduleMode));
-  });
-  root.innerHTML = `<div class="weekly-schedule-grid ${state.scheduleMode === 'day' ? 'daily-schedule-grid' : ''}">${scheduleDays().map(day => {
-    const entries = window.OrbitaBulk.scheduleEntries(state.classes, isAdmin() ? state.classDays : state.classDays.filter(item => state.classes.some(c => c.id === item.turma_id && c.professor_id === state.user?.id)), day.value);
-    return `<div class="weekly-day-column">
-      <div class="weekly-day-header"><strong>${escapeHtml(day.label)}</strong><span class="badge badge-class-day">${entries.length} turma${entries.length === 1 ? '' : 's'}</span></div>
-      <div class="weekly-day-content">${entries.length ? entries.map(({ item, turma }) => `
-        <div class="weekly-class-item">
-          <strong>${escapeHtml(turma.nome)}</strong>
-          <span class="badge badge-class-day">${escapeHtml(turma.modalidade || 'Sem modalidade')}</span>
-          <span>${escapeHtml(item.horario || 'Horário não informado')}</span>
-          <span class="text-muted">${escapeHtml(teacherName(turma.professor_id))}</span>
-          <span class="text-muted">${studentIdsInClass(turma.id).filter(id => state.students.some(student => student.id === id && student.ativo)).length} estudantes ativos · ${escapeHtml(turma.ano_letivo ?? '—')}</span>
-        </div>`).join('') : '<span class="text-muted">Sem aula</span>'}</div>
-    </div>`;
-  }).join('')}</div>${!allowedDays.length ? '<p class="text-muted">Nenhum horário cadastrado pela coordenação.</p>' : ''}`;
 }
 
 async function downloadScheduleJpeg() {
@@ -714,7 +752,6 @@ async function downloadScheduleJpeg() {
 async function renderDashboard() {
   if (!$('#kpiStudents')) return;
   renderPendingAttendanceAlerts();
-  renderWeeklySchedule();
 
   const activeStudents = state.students.filter(student => student.ativo);
   const totalRecords = state.attendance.length;
@@ -1671,7 +1708,7 @@ function dayCheckboxes(selectedDays = []) {
         const isChecked = selectedMap.has(day.value);
         const horarioVal = selectedMap.get(day.value) || '';
         return `
-          <div class="day-checkbox-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;border-radius:8px;background:#f8fafc;border:1px solid var(--border-color);">
+          <div class="day-checkbox-row" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;border-radius:8px;background:var(--cosmic-raised);border:1px solid var(--border-color);">
             <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin:0;font-weight:600;">
               <input type="checkbox" name="dias" value="${day.value}" ${isChecked ? 'checked' : ''} onchange="this.closest('.day-checkbox-row').querySelector('.day-time-input').disabled = !this.checked">
               ${escapeHtml(day.label)}
@@ -2336,8 +2373,6 @@ bind('#newClassesBulkButton', 'click', () => createClass(true).catch(reportError
 bind('#deleteClassesButton', 'click', () => deleteSelected('classes').catch(reportError));
 bind('#deleteStudentsButton', 'click', () => deleteSelected('students').catch(reportError));
 bind('#downloadSchedule', 'click', () => downloadScheduleJpeg().catch(reportError));
-bind('#scheduleDay', 'change', event => { state.scheduleDay = Number(event.target.value); renderWeeklySchedule(); });
-$$('[data-schedule-mode]').forEach(button => button.addEventListener('click', () => { state.scheduleMode = button.dataset.scheduleMode; renderWeeklySchedule(); }));
 for (const [kind, field, allId] of [['classes', 'class', '#selectAllClasses'], ['students', 'student', '#selectAllStudents']]) {
   bind(allId, 'change', event => {
     if (!isAdmin()) return;
@@ -2532,3 +2567,20 @@ document.addEventListener('click', event => {
     }
   }
 })();
+document.addEventListener('click', event => {
+  const bell = event.target.closest('#notifyButton');
+  if (bell) { toggleNotifications($('#notifyPanel').hidden); return; }
+  const item = event.target.closest('[data-notify-id]');
+  if (item) { openNotificationTarget(item.dataset.notifyKind, item.dataset.notifyId).catch(reportError); return; }
+  if (!event.target.closest('#notifyPanel') && !$('#notifyPanel')?.hidden) toggleNotifications(false);
+  const signal = event.target.closest('[data-signal-group]');
+  if (!signal) return;
+  const items = notificationItems.filter(entry => entry.group === signal.dataset.signalGroup);
+  if (items.length === 1) { openNotificationTarget(items[0].target.kind, items[0].target.id).catch(reportError); return; }
+  if (signal.dataset.signalStatus === undefined) { navigate('planejamentos'); return; }
+  navigate('agenda');
+  academicReady.then(api => api.showExams(signal.dataset.signalStatus)).catch(reportError);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('#notifyPanel')?.hidden) { toggleNotifications(false); $('#notifyButton')?.focus(); }
+});

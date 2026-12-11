@@ -48,3 +48,5 @@ use the editor.
 - The external Vercel site publishes the repository's `public/` folder, so every delivery must write each changed file into `public/` as well as the repository-root copy; a partial `public/` ships a page whose styles and screens return 404.
 - Keep the external deployment's root URL redirected to /app/ in root vercel.json; the static app needs its directory base for relative assets.
 - Compute automatic Brazilian holiday and weekend markings through pure helpers in bulk-utils.js; display them without database inserts or changing institutional blocking rules, so calendar navigation works independently of persistence.
+- Derive notifications and dashboard signals from already-authorized exam and request rows through pure helpers in academics-utils.js; read state stays per device, so no new table or broader read access is needed.
+- Install print completion through orbita-impressao-reprografia.sql; only the Reprografia RPC sets it, and any later status change clears it so a re-decided exam cannot appear printed.
