@@ -1,4 +1,6 @@
 # Orbita
+- [x] Corrigir ambiguidade de usuario na troca de perfil para Reprografia; erro reproduzido e 13 testes de banco descartável passaram, incluindo atribuição, remoção e autorização.
+- [ ] Instalar orbita-correcao-perfil-reprografia.sql no banco externo e repetir a troca com conta real — depende da execução pelo proprietário; o GitHub/Vercel não instala funções no banco externo.
 - [x] Marcar automaticamente finais de semana e feriados nacionais brasileiros nas visões mensal e anual, sem inserções no banco; 38 testes passaram e marcações/detalhes foram conferidos no computador e celular; regras de bloqueio institucional preservadas.
 - [x] Corrigir o 404 do endereço principal no Vercel encaminhando para /app/; enviado ao GitHub (eb7dc81d), endereço principal confirmado com HTTP 200 e tela de entrada verificada no navegador sem erros.
 - [x] Implementar redefinição administrativa de senha para orbit@123 com confirmação e troca obrigatória; 63 testes passaram e o fluxo foi verificado no computador/celular com resposta simulada da função.
