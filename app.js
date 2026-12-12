@@ -772,6 +772,7 @@ async function downloadScheduleJpeg() {
 async function renderDashboard() {
   if (!$('#kpiStudents')) return;
   renderPendingAttendanceAlerts();
+  renderPlanningAvailability();
 
   const activeStudents = state.students.filter(student => student.ativo);
   const totalRecords = state.attendance.length;
@@ -2014,7 +2015,44 @@ async function createEducator() {
   });
 }
 
-async function createPlan() {
+let planningMonth = todayLocal().slice(0, 7);
+let planningClass = '';
+function availablePlanningDates(turmaId, month) {
+  const turma = state.classes.find(item => item.id === turmaId && item.professor_id === state.user?.id);
+  if (!turma || !/^\d{4}-\d{2}$/.test(month)) return [];
+  const [year, number] = month.split('-').map(Number);
+  const end = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10);
+  return window.OrbitaBulk.availablePlanningDays({ turma, classDays: state.classDays, start: `${month}-01`, end,
+    periods: institutionalCalendar?.periods(year) || [], blockers: date => institutionalCalendar?.blockers(turma.id, date) || [] });
+}
+function renderPlanningAvailability() {
+  let root = $('#dashboardPlanning');
+  if (!root) {
+    root = document.createElement('section'); root.id = 'dashboardPlanning';
+    root.setAttribute('aria-label', 'Dias disponíveis para planejamento');
+    $('#dashboardSignals')?.after(root);
+    root.addEventListener('change', event => {
+      if (event.target.id === 'dashboardPlanningMonth') planningMonth = event.target.value || todayLocal().slice(0, 7);
+      if (event.target.id === 'dashboardPlanningClass') planningClass = event.target.value;
+      renderPlanningAvailability();
+    });
+    root.addEventListener('click', event => {
+      const button = event.target.closest('[data-plan-date]');
+      if (button) createPlan({ turmaId: planningClass, date: button.dataset.planDate }).catch(reportError);
+    });
+  }
+  root.hidden = isAdmin() || state.accessRole === 'reprografia';
+  if (root.hidden) return;
+  const turmas = state.classes.filter(turma => turma.professor_id === state.user?.id);
+  if (!turmas.some(turma => turma.id === planningClass)) planningClass = turmas[0]?.id || '';
+  const dates = availablePlanningDates(planningClass, planningMonth);
+  root.innerHTML = `<div class="planning-toolbar"><h3>Planejar aulas</h3><div class="academic-period-selector"><label class="form-field"><span class="form-label">Turma</span><select id="dashboardPlanningClass" class="form-control">${turmas.map(turma => `<option value="${escapeHtml(turma.id)}" ${turma.id === planningClass ? 'selected' : ''}>${escapeHtml(turma.nome)}</option>`).join('')}</select></label><label class="form-field"><span class="form-label">Mês</span><input id="dashboardPlanningMonth" class="form-control" type="month" value="${escapeHtml(planningMonth)}"></label></div></div><div class="planning-request-list">${dates.length ? dates.map(day => {
+    const plans = plansForClassDate(planningClass, day.data);
+    return `<div class="planning-request-row"><span><strong>${escapeHtml(new Date(`${day.data}T00:00:00Z`).toLocaleDateString('pt-BR', {weekday:'long', day:'2-digit', month:'2-digit', timeZone:'UTC'}))}</strong><span class="table-secondary-text">${escapeHtml(day.horarios.join(', '))}${plans.length ? ` · ${plans.length} planejamento(s)` : ' · Sem planejamento'}</span></span><button class="btn btn-secondary btn-sm" type="button" data-plan-date="${day.data}">Cadastrar planejamento</button></div>`;
+  }).join('') : '<p class="empty-state">Nenhum dia de aula disponível neste mês.</p>'}</div>`;
+}
+
+async function createPlan(prefill = {}) {
   if (!state.classes.length) {
     throw new Error('Não há turmas disponíveis para criar um planejamento.');
   }
@@ -2027,7 +2065,7 @@ async function createPlan() {
   }
 
   const options = availableClasses.map(turma =>
-    `<option value="${escapeHtml(turma.id)}">${escapeHtml(turma.nome)}</option>`
+    `<option value="${escapeHtml(turma.id)}" ${turma.id === prefill.turmaId ? 'selected' : ''}>${escapeHtml(turma.nome)}</option>`
   ).join('');
   const requests = await requestsReady;
 
@@ -2042,9 +2080,10 @@ async function createPlan() {
         <input class="form-control" name="titulo" required maxlength="200">
       </label>
       <label class="form-field">
-        <span class="form-label">Data prevista — libera a chamada nessa data</span>
-        <input class="form-control" name="data_prevista" type="date" required>
+        <span class="form-label">${isAdmin() ? 'Data prevista — libera a chamada nessa data' : 'Dia de aula disponível'}</span>
+        ${isAdmin() ? '<input class="form-control" name="data_prevista" type="date" required>' : '<select class="form-control" name="data_prevista" required></select>'}
       </label>
+      ${isAdmin() ? '' : `<label class="form-field"><span class="form-label">Mês das aulas</span><input class="form-control" id="planAvailableMonth" type="month" value="${escapeHtml(prefill.date?.slice(0, 7) || planningMonth)}" required></label>`}
       <label class="form-field full-width">
         <span class="form-label">Descrição</span>
         <textarea class="form-control" name="descricao"></textarea>
@@ -2065,6 +2104,9 @@ async function createPlan() {
     const turmaId = String(values.get('turma_id') || '');
     if (!isAdmin() && !availableClasses.some(item => item.id === turmaId)) {
       throw new Error('Você não tem permissão para planejar essa turma.');
+    }
+    if (!isAdmin() && !availablePlanningDates(turmaId, $('#planAvailableMonth').value).some(day => day.data === values.get('data_prevista'))) {
+      throw new Error('Selecione um dia de aula disponível para esta turma.');
     }
     institutionalCalendar?.assertDate(turmaId, String(values.get('data_prevista') || ''));
 
@@ -2092,6 +2134,20 @@ async function createPlan() {
   });
   const form = $('#planForm');
   requests.bindMaterialItems(form);
+  if (!isAdmin()) {
+    const dateSelect = form.querySelector('[name="data_prevista"]');
+    const updateDates = (preferred = dateSelect.value) => {
+      const dates = availablePlanningDates(form.querySelector('[name="turma_id"]').value, $('#planAvailableMonth').value);
+      dateSelect.innerHTML = dates.length ? dates.map(day => `<option value="${day.data}">${escapeHtml(formatDate(day.data))}${day.horarios.length ? ` · ${escapeHtml(day.horarios.join(', '))}` : ''}</option>`).join('') : '<option value="">Nenhum dia de aula disponível</option>';
+      if (dates.some(day => day.data === preferred)) dateSelect.value = preferred;
+      $('[data-save-modal]').disabled = !dates.length;
+      if ($('#includePlanMaterials').checked) form.querySelector('[name="data_utilizacao"]').value = dateSelect.value;
+    };
+    form.querySelector('[name="turma_id"]').addEventListener('change', () => updateDates());
+    $('#planAvailableMonth').addEventListener('change', () => updateDates());
+    dateSelect.addEventListener('change', () => { if ($('#includePlanMaterials').checked) form.querySelector('[name="data_utilizacao"]').value = dateSelect.value; });
+    updateDates(prefill.date || '');
+  }
   $('#includePlanMaterials').addEventListener('change', event => {
     const enabled = event.target.checked;
     $('#planMaterials').hidden = !enabled;

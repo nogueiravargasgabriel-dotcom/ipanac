@@ -56,6 +56,11 @@ window.OrbitaBulk = {
     return { dias, fora: own.filter(plan => !classDates.has(plan.data)) };
   },
   // Gera um PDF A4 simples (Helvetica, WinAnsi) com linhas de assinatura ao final de cada turma.
+  availablePlanningDays({ turma, classDays, start, end, periods = [], blockers = () => [] }) {
+    if (turma.ano_letivo && Number(turma.ano_letivo) !== Number(start.slice(0, 4))) return [];
+    const { dias } = this.classDayOrganization({ turma, classDays, plans: [], start, end, blockers });
+    return dias.filter(day => !day.bloqueios.length && (!periods.length || periods.some(period => period.data_inicio <= day.data && period.data_final >= day.data)));
+  },
   signaturePdf({ titulo, secoes, emitidoEm }, measure = (text, size) => String(text).length * size * 0.52) {
     const W = 595, H = 842, M = 50, bottom = 60;
     const special = { '–': 150, '—': 151, '•': 149, '‘': 145, '’': 146, '“': 147, '”': 148, '…': 133, 'ª': 170, 'º': 186 };

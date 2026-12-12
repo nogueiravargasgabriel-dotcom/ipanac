@@ -56,3 +56,4 @@ use the editor.
 - Create evaluation days through the existing aulaForm and orbita_salvar_aula operation, defaulting the evaluation flag only for the dedicated admin action; list scheduled evaluation days independently of submitted files so successful scheduling stays visible.
 - Qualify SQL columns and use positional parameters in the Reprografia role RPC; preserve its named API arguments so existing callers work even when tables have same-named columns.
 - Keep class-day plan organization and the signature PDF writer as pure helpers in bulk-utils.js (OrbitaBulk); the PDF is hand-built Helvetica/WinAnsi so no external library or service is needed.
+- Reuse OrbitaBulk.availablePlanningDays for teacher dashboard dates and form validation; one rule prevents inconsistent availability.
