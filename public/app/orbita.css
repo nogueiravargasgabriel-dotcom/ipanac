@@ -336,12 +336,14 @@ tr.plan-blocked { background: var(--cosmic-hover); }
 /* Tela inicial do professor: aulas e ações, sem os painéis de gestão. */
 .teacher-dashboard > #cardMetricsOverview,
 .teacher-dashboard > #cardStudentMovements,
-.teacher-dashboard > .dashboard-grid { display: none; }
+.teacher-dashboard > .dashboard-grid,
+.teacher-dashboard > #dashboardPlanning,
+.teacher-dashboard > #pendingAttendancesCard { display: none; }
 .teacher-dashboard > .page-header { align-items: center; gap: 16px; margin-bottom: 24px; }
-.teacher-dashboard-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.teacher-dashboard-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
 .teacher-dashboard-tools[hidden], .teacher-student-followup[hidden] { display: none; }
-.teacher-dashboard-tools .btn { display: inline-flex; align-items: center; gap: 8px; }
-.teacher-dashboard-tools svg { width: 17px; height: 17px; }
+.teacher-dashboard-tools .btn { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px; min-height: 116px; padding: 20px; white-space: normal; text-align: left; font-size: 15px; border-radius: var(--radius-md); }
+.teacher-dashboard-tools svg { width: 24px; height: 24px; flex-shrink: 0; color: var(--cosmic-primary); }
 .teacher-dashboard .dashboard-signals { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 24px; }
 .teacher-dashboard .dashboard-signal { padding: 12px; }
 .teacher-dashboard .dashboard-signal-count { font-family: var(--font-body); font-size: 20px; }
@@ -372,8 +374,9 @@ tr.plan-blocked { background: var(--cosmic-hover); }
 .teacher-student-followup #cardActiveSearch .card-body { display: block; padding: 0 0 16px; }
 @media (max-width: 600px) {
   .teacher-dashboard > .page-header { align-items: flex-start; }
-  .teacher-dashboard-tools { width: 100%; }
-  .teacher-dashboard-tools .btn { flex: 1 1 auto; padding: 10px; font-size: 12px; }
+  .teacher-dashboard-tools { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .teacher-dashboard-tools .btn { padding: 16px; font-size: 14px; }
+  .teacher-dashboard-tools .btn:last-child { grid-column: 1 / -1; }
   .teacher-dashboard #dashboardPlanning .planning-toolbar { display: block; }
   .teacher-dashboard #dashboardPlanning .planning-toolbar h3 { margin-bottom: 16px; }
   .teacher-dashboard #dashboardPlanning .academic-period-selector { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }

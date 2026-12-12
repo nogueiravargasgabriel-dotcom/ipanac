@@ -259,10 +259,10 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
     summary(plan) {
       return `<div class="request-summary">${rows.filter(row => row.planejamento_id === plan.id).map(row => `<button class="btn btn-quiet request-summary-button" type="button" data-request-detail="${esc(row.id)}">${esc(row.categoria === 'materiais' ? 'Materiais' : row.espaco)} · ${badge(row.status)}${row.devolutiva ? `<span class="table-secondary-text">${esc(row.devolutiva)}</span>` : ''}</button>`).join('')}</div>`;
     },
-    create(planId) {
+    create(planId, category = 'materiais') {
       const plan = state.plans.find(plan => plan.id === planId);
       if (!plan) throw new Error('Planejamento não encontrado.');
-      create(plan);
+      create(plan, category);
     }, detail
   };
 };

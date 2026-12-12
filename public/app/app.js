@@ -542,7 +542,9 @@ const notifyIcons = {
   return: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
   printer: '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
-  request: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><path d="M9 11h6M9 15h4"/>'
+  request: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2"/><path d="M9 11h6M9 15h4"/>',
+  materials: '<path d="m3 7 9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10M7 5l9 4"/>',
+  space: '<path d="M4 21V3h12v18M2 21h20M16 9h4v12M8 7h4M8 11h4M8 15h4"/>'
 };
 const notifyIcon = name => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${notifyIcons[name] || notifyIcons.check}</svg>`;
 let notificationItems = [];
@@ -2021,20 +2023,23 @@ function simplifyTeacherDashboard() {
   if (!dashboard) return;
   const teacher = !isAdmin() && state.accessRole !== 'reprografia';
   dashboard.classList.toggle('teacher-dashboard', teacher);
-  dashboard.querySelector('.page-title').textContent = teacher ? 'Minhas aulas' : 'Painel Geral';
+  dashboard.querySelector('.page-title').textContent = teacher ? 'Meu painel' : 'Painel Geral';
   dashboard.querySelector('.page-description').hidden = teacher;
   let tools = $('#teacherDashboardTools');
   if (!tools) {
     tools = document.createElement('nav'); tools.id = 'teacherDashboardTools';
     tools.setAttribute('aria-label', 'Acessos rápidos');
     tools.className = 'teacher-dashboard-tools';
-    tools.innerHTML = `<button class="btn btn-secondary" type="button" data-dashboard-view="planejamentos">${notifyIcon('request')}Planejamentos</button><button class="btn btn-secondary" type="button" data-dashboard-view="chamada">${notifyIcon('check')}Registrar chamada</button><button class="btn btn-secondary" type="button" data-dashboard-view="agenda">${notifyIcon('upload')}Avaliações</button>`;
-    dashboard.querySelector('.page-header').append(tools);
+    tools.innerHTML = `<button class="btn btn-secondary" type="button" data-dashboard-action="chamada">${notifyIcon('check')}Registrar chamada</button><button class="btn btn-secondary" type="button" data-dashboard-action="planejamento">${notifyIcon('request')}Enviar planejamento</button><button class="btn btn-secondary" type="button" data-dashboard-action="materiais">${notifyIcon('materials')}Solicitar materiais</button><button class="btn btn-secondary" type="button" data-dashboard-action="espaco">${notifyIcon('space')}Solicitar espaço</button><button class="btn btn-secondary" type="button" data-dashboard-action="avaliacao">${notifyIcon('upload')}Enviar instrumento avaliativo</button>`;
+    dashboard.querySelector('.page-header').after(tools);
     tools.addEventListener('click', event => {
-      const button = event.target.closest('[data-dashboard-view]');
+      const button = event.target.closest('[data-dashboard-action]');
       if (!button) return;
-      navigate(button.dataset.dashboardView);
-      if (button.dataset.dashboardView === 'agenda') academicReady.then(api => api.showExams('')).catch(reportError);
+      const action = button.dataset.dashboardAction;
+      if (action === 'chamada') navigate('chamada');
+      else if (action === 'planejamento') createPlan().catch(reportError);
+      else if (action === 'avaliacao') academicReady.then(api => api.send()).catch(reportError);
+      else if (['materiais', 'espaco'].includes(action)) openDashboardRequest(action).catch(reportError);
     });
   }
   tools.hidden = !teacher;
@@ -2045,7 +2050,7 @@ function simplifyTeacherDashboard() {
     followup.innerHTML = '<summary>Acompanhamento dos estudantes</summary>';
     dashboard.append(followup);
   }
-  followup.hidden = !teacher;
+  followup.hidden = true;
   const radar = $('#cardActiveSearch');
   if (teacher) {
     if (radar && radar.parentElement !== followup) followup.append(radar);
@@ -2058,6 +2063,25 @@ function simplifyTeacherDashboard() {
     const pending = $('#pendingAttendancesCard');
     if (pending?.dataset.teacherCompact) { pending.classList.remove('is-collapsed'); delete pending.dataset.teacherCompact; }
   }
+}
+
+async function openDashboardRequest(category) {
+  const plans = state.plans.filter(plan => state.classes.some(turma => turma.id === plan.turma_id && turma.professor_id === state.user?.id))
+    .sort((a, b) => String(b.data_prevista).localeCompare(String(a.data_prevista)));
+  if (!plans.length) {
+    showMessage('Cadastre um planejamento antes de solicitar materiais ou espaços.', 'warning');
+    return;
+  }
+  const requests = await requestsReady;
+  openModal(category === 'espaco' ? 'Solicitar espaço' : 'Solicitar materiais', `<form id="dashboardRequestForm"><label class="form-field"><span class="form-label">Planejamento</span><select class="form-control" name="planejamento" required><option value="">Selecione o planejamento</option>${plans.map(plan => `<option value="${escapeHtml(plan.id)}">${escapeHtml(state.classes.find(turma => turma.id === plan.turma_id)?.nome || '')} · ${escapeHtml(formatDate(plan.data_prevista))} · ${escapeHtml(plan.titulo)}</option>`).join('')}</select></label></form>`, async () => {
+    const form = $('#dashboardRequestForm');
+    if (!form.reportValidity()) return false;
+    const id = new FormData(form).get('planejamento');
+    if (!plans.some(plan => plan.id === id)) throw new Error('Selecione um planejamento da sua turma.');
+    setTimeout(() => { try { requests.create(id, category); } catch (error) { reportError(error); } }, 0);
+    return true;
+  });
+  $('[data-save-modal]').textContent = 'Continuar';
 }
 
 let planningMonth = todayLocal().slice(0, 7);
