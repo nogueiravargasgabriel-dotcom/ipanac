@@ -771,6 +771,7 @@ async function downloadScheduleJpeg() {
 
 async function renderDashboard() {
   if (!$('#kpiStudents')) return;
+  simplifyTeacherDashboard();
   renderPendingAttendanceAlerts();
   renderPlanningAvailability();
 
@@ -2015,6 +2016,50 @@ async function createEducator() {
   });
 }
 
+function simplifyTeacherDashboard() {
+  const dashboard = $('#view-dashboard');
+  if (!dashboard) return;
+  const teacher = !isAdmin() && state.accessRole !== 'reprografia';
+  dashboard.classList.toggle('teacher-dashboard', teacher);
+  dashboard.querySelector('.page-title').textContent = teacher ? 'Minhas aulas' : 'Painel Geral';
+  dashboard.querySelector('.page-description').hidden = teacher;
+  let tools = $('#teacherDashboardTools');
+  if (!tools) {
+    tools = document.createElement('nav'); tools.id = 'teacherDashboardTools';
+    tools.setAttribute('aria-label', 'Acessos rápidos');
+    tools.className = 'teacher-dashboard-tools';
+    tools.innerHTML = `<button class="btn btn-secondary" type="button" data-dashboard-view="planejamentos">${notifyIcon('request')}Planejamentos</button><button class="btn btn-secondary" type="button" data-dashboard-view="chamada">${notifyIcon('check')}Registrar chamada</button><button class="btn btn-secondary" type="button" data-dashboard-view="agenda">${notifyIcon('upload')}Avaliações</button>`;
+    dashboard.querySelector('.page-header').append(tools);
+    tools.addEventListener('click', event => {
+      const button = event.target.closest('[data-dashboard-view]');
+      if (!button) return;
+      navigate(button.dataset.dashboardView);
+      if (button.dataset.dashboardView === 'agenda') academicReady.then(api => api.showExams('')).catch(reportError);
+    });
+  }
+  tools.hidden = !teacher;
+  let followup = $('#teacherStudentFollowup');
+  if (!followup) {
+    followup = document.createElement('details'); followup.id = 'teacherStudentFollowup';
+    followup.className = 'teacher-student-followup';
+    followup.innerHTML = '<summary>Acompanhamento dos estudantes</summary>';
+    dashboard.append(followup);
+  }
+  followup.hidden = !teacher;
+  const radar = $('#cardActiveSearch');
+  if (teacher) {
+    if (radar && radar.parentElement !== followup) followup.append(radar);
+    const pending = $('#pendingAttendancesCard');
+    if (pending && !pending.dataset.teacherCompact) {
+      pending.classList.add('is-collapsed'); pending.dataset.teacherCompact = 'true';
+    }
+  } else {
+    if (radar && radar.parentElement === followup) dashboard.querySelector('.dashboard-grid')?.append(radar);
+    const pending = $('#pendingAttendancesCard');
+    if (pending?.dataset.teacherCompact) { pending.classList.remove('is-collapsed'); delete pending.dataset.teacherCompact; }
+  }
+}
+
 let planningMonth = todayLocal().slice(0, 7);
 let planningClass = '';
 function availablePlanningDates(turmaId, month) {
@@ -2048,7 +2093,7 @@ function renderPlanningAvailability() {
   const dates = availablePlanningDates(planningClass, planningMonth);
   root.innerHTML = `<div class="planning-toolbar"><h3>Planejar aulas</h3><div class="academic-period-selector"><label class="form-field"><span class="form-label">Turma</span><select id="dashboardPlanningClass" class="form-control">${turmas.map(turma => `<option value="${escapeHtml(turma.id)}" ${turma.id === planningClass ? 'selected' : ''}>${escapeHtml(turma.nome)}</option>`).join('')}</select></label><label class="form-field"><span class="form-label">Mês</span><input id="dashboardPlanningMonth" class="form-control" type="month" value="${escapeHtml(planningMonth)}"></label></div></div><div class="planning-request-list">${dates.length ? dates.map(day => {
     const plans = plansForClassDate(planningClass, day.data);
-    return `<div class="planning-request-row"><span><strong>${escapeHtml(new Date(`${day.data}T00:00:00Z`).toLocaleDateString('pt-BR', {weekday:'long', day:'2-digit', month:'2-digit', timeZone:'UTC'}))}</strong><span class="table-secondary-text">${escapeHtml(day.horarios.join(', '))}${plans.length ? ` · ${plans.length} planejamento(s)` : ' · Sem planejamento'}</span></span><button class="btn btn-secondary btn-sm" type="button" data-plan-date="${day.data}">Cadastrar planejamento</button></div>`;
+    return `<div class="planning-request-row teacher-class-row"><span class="teacher-class-date" aria-hidden="true"><strong>${Number(day.data.slice(8))}</strong><span>${escapeHtml(new Date(`${day.data}T00:00:00Z`).toLocaleDateString('pt-BR', {month:'short', timeZone:'UTC'}))}</span></span><span class="teacher-class-info"><strong>${escapeHtml(new Date(`${day.data}T00:00:00Z`).toLocaleDateString('pt-BR', {weekday:'long', day:'2-digit', month:'2-digit', timeZone:'UTC'}))}</strong><span class="table-secondary-text">${escapeHtml(day.horarios.join(', '))}</span><span class="teacher-plan-state ${plans.length ? 'is-planned' : ''}">${plans.length ? `${notifyIcon('check')}${escapeHtml(plans.map(plan => plan.titulo).join(' · '))} <span class="teacher-plan-count">· ${plans.length} planejamento(s)</span>` : 'Sem planejamento'}</span></span><button class="btn ${plans.length ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-plan-date="${day.data}" aria-label="Cadastrar planejamento para ${escapeHtml(formatDate(day.data))}"><span aria-hidden="true">＋</span> Planejar</button></div>`;
   }).join('') : '<p class="empty-state">Nenhum dia de aula disponível neste mês.</p>'}</div>`;
 }
 

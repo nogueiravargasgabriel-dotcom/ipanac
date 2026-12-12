@@ -1,4 +1,5 @@
 # Orbita
+- [x] Simplificar a tela inicial do professor: aulas, avisos e atalhos para planejamentos/chamada/avaliações; gráficos de gestão ocultos, acompanhamento recolhido e coordenação preservada; 123 testes passaram e fluxos conferidos em computador/celular com dados fictícios.
 - [x] Disponibilizar planejamento na tela inicial do professor apenas nos dias de aula ativos da turma, respeitando períodos letivos e bloqueios da coordenação; 123 testes passaram, cadastro/leitura e recusa de data bloqueada conferidos em computador/celular com dados fictícios.
 - [x] Corrigir a entrada de contas recém-cadastradas: autenticar diretamente pelo e-mail interno quando smooth-function falhar e fazer clever-task recriar, com o mesmo UUID, a conta Auth ausente; 8 testes focados passaram e o acesso/troca obrigatória foram verificados no navegador com respostas simuladas.
 - [ ] Atualizar clever-task no projeto externo e validar a restauração com a conta real — depende da publicação manual da função pelo proprietário.
