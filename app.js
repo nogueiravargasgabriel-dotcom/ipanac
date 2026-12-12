@@ -223,44 +223,64 @@ async function loadProfile(authUser) {
 
 /**
  * Login por nome de usuário usando a Edge Function smooth-function.
- * Espera access_token e refresh_token, diretamente ou dentro de session.
+ * Contas criadas pelo Orbita também podem autenticar diretamente pelo
+ * e-mail interno quando a função estiver desatualizada ou indisponível.
  */
 async function login(usuario, senha) {
-  const result = await invokeFunction('smooth-function', {
-    usuario,
-    senha
-  });
+  let result = null;
+  let functionError = null;
+
+  try {
+    result = await invokeFunction('smooth-function', { usuario, senha });
+  } catch (error) {
+    functionError = error;
+  }
 
   const accessToken = result?.access_token || result?.session?.access_token;
   const refreshToken = result?.refresh_token || result?.session?.refresh_token;
 
-  if (!accessToken || !refreshToken) {
-    throw new Error(
-      'A Edge Function smooth-function não retornou access_token e refresh_token.'
+  if (accessToken && refreshToken) {
+    const { data, error } = await db.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken
+    });
+
+    if (!error && data.user) {
+      try {
+        const profile = await loadProfile(data.user);
+        profile.must_change_password =
+          result.must_change_password === true ||
+          result.user?.must_change_password === true ||
+          data.user.app_metadata?.must_change_password === true;
+        return profile;
+      } catch (profileError) {
+        await db.auth.signOut();
+        throw profileError;
+      }
+    }
+
+    functionError = new Error(
+      `Não foi possível iniciar a sessão: ${error?.message || 'conta autenticada ausente.'}`
     );
   }
 
-  const { data, error } = await db.auth.setSession({
-    access_token: accessToken,
-    refresh_token: refreshToken
+  const internalEmail = usuario.includes('@')
+    ? usuario
+    : `${usuario}@login.invalid`;
+  const { data, error } = await db.auth.signInWithPassword({
+    email: internalEmail,
+    password: senha
   });
 
-  if (error) {
-    throw new Error(`Não foi possível iniciar a sessão: ${error.message}`);
-  }
-
-  if (!data.user) {
-    throw new Error('Não foi possível carregar a conta autenticada.');
+  if (error || !data.user) {
+    throw functionError || new Error('Usuário ou senha inválidos.');
   }
 
   try {
     const profile = await loadProfile(data.user);
-
     profile.must_change_password =
-      result.must_change_password === true ||
-      result.user?.must_change_password === true ||
-      data.user.app_metadata?.must_change_password === true;
-
+      data.user.app_metadata?.must_change_password === true ||
+      data.user.user_metadata?.must_change_password === true;
     return profile;
   } catch (profileError) {
     await db.auth.signOut();

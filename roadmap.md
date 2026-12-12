@@ -1,4 +1,6 @@
 # Orbita
+- [x] Corrigir a entrada de contas recém-cadastradas: autenticar diretamente pelo e-mail interno quando smooth-function falhar e fazer clever-task recriar, com o mesmo UUID, a conta Auth ausente; 8 testes focados passaram e o acesso/troca obrigatória foram verificados no navegador com respostas simuladas.
+- [ ] Atualizar clever-task no projeto externo e validar a restauração com a conta real — depende da publicação manual da função pelo proprietário.
 - [x] Corrigir ambiguidade de usuario na troca de perfil para Reprografia; erro reproduzido e 13 testes de banco descartável passaram, incluindo atribuição, remoção e autorização.
 - [ ] Instalar orbita-correcao-perfil-reprografia.sql no banco externo e repetir a troca com conta real — depende da execução pelo proprietário; o GitHub/Vercel não instala funções no banco externo.
 - [x] Marcar automaticamente finais de semana e feriados nacionais brasileiros nas visões mensal e anual, sem inserções no banco; 38 testes passaram e marcações/detalhes foram conferidos no computador e celular; regras de bloqueio institucional preservadas.

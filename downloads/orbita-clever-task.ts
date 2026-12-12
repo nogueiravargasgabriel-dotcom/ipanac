@@ -156,42 +156,91 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const { data: targetAuth, error: targetAuthError } =
         await supabaseAdmin.auth.admin.getUserById(usuarioId);
+      const authNotFound =
+        !targetAuthError ||
+        targetAuthError.status === 404 ||
+        /user not found|not found/i.test(targetAuthError.message);
 
-      if (targetAuthError || !targetAuth.user) {
+      if (targetAuthError && !authNotFound) {
         console.error("Erro ao consultar conta Auth:", targetAuthError);
         return jsonResponse(
-          { error: "A conta de acesso do educador não foi encontrada." },
-          404,
-          origin,
-        );
-      }
-
-      // A senha temporária é fixada no servidor: o navegador nunca a escolhe.
-      const { error: resetError } =
-        await supabaseAdmin.auth.admin.updateUserById(usuarioId, {
-          password: "orbit@123",
-          app_metadata: {
-            ...targetAuth.user.app_metadata,
-            must_change_password: true,
-          },
-          user_metadata: {
-            ...targetAuth.user.user_metadata,
-            must_change_password: true,
-          },
-        });
-
-      if (resetError) {
-        console.error("Erro ao redefinir senha:", resetError);
-        return jsonResponse(
-          { error: "Não foi possível redefinir a senha." },
+          { error: "Não foi possível consultar a conta de acesso do educador." },
           500,
           origin,
         );
       }
 
+      let recovered = false;
+
+      if (!targetAuth?.user) {
+        const usuario =
+          typeof targetProfile.usuario === "string"
+            ? targetProfile.usuario.trim().toLowerCase()
+            : "";
+
+        if (!/^[a-z0-9._-]{3,40}$/.test(usuario)) {
+          return jsonResponse(
+            { error: "O usuário do educador é inválido; corrija o perfil antes de recriar o acesso." },
+            409,
+            origin,
+          );
+        }
+
+        // O perfil e seus vínculos já existem: recria somente a conta Auth,
+        // preservando o UUID para não desconectar turmas e planejamentos.
+        const { data: recreatedAuth, error: recreateError } =
+          await supabaseAdmin.auth.admin.createUser({
+            id: usuarioId,
+            email: `${usuario}@login.invalid`,
+            password: "orbit@123",
+            email_confirm: true,
+            app_metadata: { must_change_password: true },
+            user_metadata: {
+              nome: targetProfile.nome,
+              usuario,
+              must_change_password: true,
+            },
+          });
+
+        if (recreateError || !recreatedAuth.user) {
+          console.error("Erro ao recriar conta Auth:", recreateError);
+          return jsonResponse(
+            { error: "Não foi possível restaurar a conta de acesso do educador." },
+            500,
+            origin,
+          );
+        }
+
+        recovered = true;
+      } else {
+        // A senha temporária é fixada no servidor: o navegador nunca a escolhe.
+        const { error: resetError } =
+          await supabaseAdmin.auth.admin.updateUserById(usuarioId, {
+            password: "orbit@123",
+            app_metadata: {
+              ...targetAuth.user.app_metadata,
+              must_change_password: true,
+            },
+            user_metadata: {
+              ...targetAuth.user.user_metadata,
+              must_change_password: true,
+            },
+          });
+
+        if (resetError) {
+          console.error("Erro ao redefinir senha:", resetError);
+          return jsonResponse(
+            { error: "Não foi possível redefinir a senha." },
+            500,
+            origin,
+          );
+        }
+      }
+
       return jsonResponse(
         {
           success: true,
+          recovered,
           must_change_password: true,
           user: targetProfile,
         },

@@ -14,6 +14,7 @@ type MockOptions = {
 
 function loadCleverTask(options: MockOptions = {}) {
   const updates: Array<{ id: string; input: Record<string, any> }> = [];
+  const creates: Array<Record<string, any>> = [];
   const profiles = [
     { id: ADMIN_ID, role: options.role ?? 'admin' },
     ...(options.targetProfile === null ? [] : [options.targetProfile ?? {
@@ -36,6 +37,10 @@ function loadCleverTask(options: MockOptions = {}) {
         updateUserById: async (id: string, input: Record<string, any>) => {
           updates.push({ id, input });
           return { data: { user: { id } }, error: null };
+        },
+        createUser: async (input: Record<string, any>) => {
+          creates.push(input);
+          return { data: { user: { id: input['id'] } }, error: null };
         },
       },
     },
@@ -75,7 +80,7 @@ function loadCleverTask(options: MockOptions = {}) {
     console: { error: () => undefined },
   });
 
-  return { handler, updates };
+  return { handler, updates, creates };
 }
 
 function request(body: Record<string, unknown>) {
@@ -114,6 +119,22 @@ describe('redefinição administrativa de senha', () => {
 
     expect(response.status).toBe(404);
     expect(updates).toHaveLength(0);
+  });
+
+  it('restaura uma conta Auth ausente com o mesmo UUID e orbit@123', async () => {
+    const { handler, updates, creates } = loadCleverTask({ targetAuthUser: null });
+    const response = await handler(request({ acao: 'resetar_senha', usuario_id: TEACHER_ID }));
+    const result = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(result.recovered).toBe(true);
+    expect(updates).toHaveLength(0);
+    expect(creates).toHaveLength(1);
+    expect(creates[0]?.['id']).toBe(TEACHER_ID);
+    expect(creates[0]?.['email']).toBe('professor.teste@login.invalid');
+    expect(creates[0]?.['password']).toBe('orbit@123');
+    expect(creates[0]?.['email_confirm']).toBe(true);
+    expect(creates[0]?.['app_metadata']).toEqual({ must_change_password: true });
   });
 
   it('recusa identificadores inválidos antes de consultar a conta', async () => {
