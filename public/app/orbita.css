@@ -314,3 +314,9 @@ tr.plan-blocked { background: var(--cosmic-hover); }
 .academic-print-group + .academic-print-group { margin-top: 24px; }
 .academic-print-group h3 { display: flex; gap: 8px; align-items: center; }
 @media(max-width:600px) { .topbar-actions { gap: 8px; } .notify-panel { position: fixed; top: 64px; right: 12px; left: 12px; width: auto; } }
+.class-day-plans .class-day-card { margin-bottom: 16px; }
+.class-day-plans .planning-toolbar p { margin: 0; }
+.class-day-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; }
+.class-day-plan .table-secondary-text { flex-basis: 100%; }
+.class-day-card > .planning-toolbar { padding: 16px 16px 0; margin-top: 0; }
+.class-day-card > .request-warning { margin: 0; padding: 12px 16px; }

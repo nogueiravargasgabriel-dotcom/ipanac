@@ -1141,7 +1141,7 @@ async function renderPlans() {
   const [requests, calendar] = await Promise.all([requestsReady, calendarReady]);
   await requests.load(state.plans);
   const draw = () => {
-    requests.mountWorkspace(draw);
+    requests.mountWorkspace(draw, calendar);
     const plans = requests.filteredPlans();
     if ($('#planningImpact')) $('#planningImpact').innerHTML = calendar.planningSummary(plans);
     $('#plansBody').innerHTML = plans.length

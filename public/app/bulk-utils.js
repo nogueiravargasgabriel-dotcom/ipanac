@@ -23,7 +23,131 @@ window.OrbitaBulk = {
       .map(item => ({ item, turma: classes.find(turma => turma.id === item.turma_id) }))
       .filter(entry => entry.turma)
       .sort((a, b) => String(a.item.horario || '99').localeCompare(String(b.item.horario || '99')) || a.turma.nome.localeCompare(b.turma.nome, 'pt-BR'));
+  },
+  // Organiza os planejamentos de uma turma pelos dias de aula ativos dentro de um período.
+  classDayOrganization({ turma, classDays, plans, start, end, blockers = () => [] }) {
+    const parse = text => {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || ''));
+      const date = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : null;
+      if (!date || date.toISOString().slice(0, 10) !== text) throw new Error('Informe um período válido.');
+      return date;
+    };
+    const first = parse(start), last = parse(end);
+    if (last < first) throw new Error('A data final deve ser igual ou posterior à inicial.');
+    if ((last - first) / 86400000 > 366) throw new Error('Escolha um período de até um ano.');
+    const days = classDays.filter(day => day.turma_id === turma.id && day.ativo !== false);
+    const own = plans.filter(plan => plan.turma_id === turma.id)
+      .map(plan => ({ ...plan, data: String(plan.data_prevista || '').slice(0, 10) }))
+      .filter(plan => plan.data >= start && plan.data <= end)
+      .sort((a, b) => a.data.localeCompare(b.data) || String(a.titulo).localeCompare(String(b.titulo), 'pt-BR'));
+    const dias = [];
+    for (let date = first; date <= last; date = new Date(date.getTime() + 86400000)) {
+      const data = date.toISOString().slice(0, 10);
+      const matches = days.filter(day => Number(day.dia_semana) === date.getUTCDay());
+      if (!matches.length) continue;
+      dias.push({
+        data,
+        horarios: matches.map(day => day.horario).filter(Boolean),
+        bloqueios: blockers(data),
+        planos: own.filter(plan => plan.data === data)
+      });
+    }
+    const classDates = new Set(dias.map(day => day.data));
+    return { dias, fora: own.filter(plan => !classDates.has(plan.data)) };
+  },
+  // Gera um PDF A4 simples (Helvetica, WinAnsi) com linhas de assinatura ao final de cada turma.
+  signaturePdf({ titulo, secoes, emitidoEm }, measure = (text, size) => String(text).length * size * 0.52) {
+    const W = 595, H = 842, M = 50, bottom = 60;
+    const special = { '–': 150, '—': 151, '•': 149, '‘': 145, '’': 146, '“': 147, '”': 148, '…': 133, 'ª': 170, 'º': 186 };
+    const encode = text => [...String(text)].map(char => {
+      const code = special[char] ?? char.charCodeAt(0);
+      return code < 256 ? String.fromCharCode(code) : '?';
+    }).join('').replace(/[\\()]/g, char => `\\${char}`);
+    const wrap = (text, size, width) => {
+      const lines = [];
+      for (const paragraph of String(text).split('\n')) {
+        let line = '';
+        for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+          const next = line ? `${line} ${word}` : word;
+          if (line && measure(next, size) > width) { lines.push(line); line = word; } else line = next;
+        }
+        lines.push(line);
+      }
+      return lines;
+    };
+    const pages = [];
+    let ops = null, y = 0;
+    const newPage = () => { ops = []; pages.push(ops); y = H - M; };
+    const text = (value, x, size, bold = false, gray = false) => {
+      ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${gray ? '0.35 0.35 0.4' : '0.05 0.07 0.2'} rg ${x} ${y.toFixed(1)} Td (${encode(value)}) Tj ET`);
+    };
+    const block = (value, { size = 10, bold = false, gray = false, indent = 0, gap = 4 } = {}) => {
+      const lines = wrap(value, size, W - 2 * M - indent);
+      for (const line of lines) {
+        if (y - size < bottom) newPage();
+        y -= size + 3; text(line, M + indent, size, bold, gray);
+      }
+      y -= gap;
+    };
+    const rule = () => { ops.push(`0.75 0.77 0.82 RG 0.5 w ${M} ${y.toFixed(1)} m ${W - M} ${y.toFixed(1)} l S`); y -= 8; };
+    for (const secao of secoes) {
+      newPage();
+      block(titulo, { size: 15, bold: true, gap: 6 });
+      block(`Turma: ${secao.turma}`, { size: 11, bold: true, gap: 2 });
+      block(`Professor(a): ${secao.professor || 'Não definido'}`, { gap: 2 });
+      block(`Período: ${secao.periodo}`, { gap: 2 });
+      if (secao.horarios) block(`Dias de aula: ${secao.horarios}`, { gap: 2 });
+      block(`Emitido em ${emitidoEm}`, { size: 9, gray: true, gap: 8 });
+      rule();
+      if (!secao.dias.length) block('Nenhum dia de aula cadastrado no período.', { gray: true });
+      for (const dia of secao.dias) {
+        if (y - 40 < bottom) newPage();
+        block(`${dia.rotulo}${dia.horarios ? ` · ${dia.horarios}` : ''}`, { size: 11, bold: true, gap: 2 });
+        if (dia.bloqueio) block(`Sem aula: ${dia.bloqueio}`, { indent: 12, gray: true, gap: 2 });
+        if (!dia.planos.length && !dia.bloqueio) block('Sem planejamento registrado.', { indent: 12, gray: true, gap: 2 });
+        for (const plano of dia.planos) {
+          block(`• ${plano.titulo} (${plano.situacao})`, { indent: 12, gap: 1 });
+          if (plano.descricao) block(plano.descricao, { indent: 22, size: 9, gray: true, gap: 1 });
+        }
+        y -= 6;
+      }
+      if (secao.fora.length) {
+        rule();
+        block('Planejamentos fora dos dias de aula', { size: 11, bold: true, gap: 2 });
+        for (const plano of secao.fora) block(`• ${plano.rotulo} — ${plano.titulo} (${plano.situacao})`, { indent: 12, gap: 1 });
+      }
+      if (y - 130 < bottom) newPage();
+      y -= 70;
+      const half = (W - 2 * M - 40) / 2;
+      ops.push(`0.05 0.07 0.2 RG 0.8 w ${M} ${y} m ${M + half} ${y} l S ${M + half + 40} ${y} m ${W - M} ${y} l S`);
+      y -= 14;
+      text('Professor(a) responsável', M, 10, true);
+      text('Coordenação pedagógica', M + half + 40, 10, true);
+      y -= 13;
+      text(secao.professor || '', M, 9, false, true);
+      y -= 30;
+      text('Data: ____/____/________', M, 10);
+      text('Data: ____/____/________', M + half + 40, 10);
+    }
+    pages.forEach((page, index) => {
+      page.push(`BT /F1 8 Tf 0.35 0.35 0.4 rg ${M} 30 Td (${encode(`Orbita · Página ${index + 1} de ${pages.length}`)}) Tj ET`);
+    });
+    const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+    const kids = [];
+    for (const page of pages) {
+      const stream = page.join('\n');
+      objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+      objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${objects.length} 0 R >>`);
+      kids.push(`${objects.length} 0 R`);
+    }
+    objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+    let out = '%PDF-1.4\n';
+    const offsets = objects.map((body, index) => { const at = out.length; out += `${index + 1} 0 obj\n${body}\nendobj\n`; return at; });
+    const xref = out.length;
+    out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(at => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+    return Uint8Array.from(out, char => char.charCodeAt(0));
   }
+
 };
 
 (function operationsRules() {
