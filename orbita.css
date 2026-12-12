@@ -320,3 +320,15 @@ tr.plan-blocked { background: var(--cosmic-hover); }
 .class-day-plan .table-secondary-text { flex-basis: 100%; }
 .class-day-card > .planning-toolbar { padding: 16px 16px 0; margin-top: 0; }
 .class-day-card > .request-warning { margin: 0; padding: 12px 16px; }
+.academic-period-config { padding: 16px; margin-bottom: 18px; border: 1px solid var(--cosmic-border); border-radius: var(--radius-lg); background: var(--cosmic-surface); }
+.academic-period-config h3 { margin: 0 0 6px; font-family: var(--font-body); font-size: 17px; }
+.academic-period-config p { margin: 4px 0; }
+.academic-period-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.academic-period-chip { padding: 8px 10px; border: 1px solid var(--cosmic-border); border-radius: var(--radius-md); background: var(--cosmic-raised); color: var(--text-main); font-size: 13px; }
+.academic-period-chip strong { display: block; color: var(--cosmic-primary); }
+.academic-period-selector { display: grid; grid-template-columns: minmax(120px, .35fr) minmax(200px, 1fr); gap: 12px; margin: 14px 0; }
+.academic-period-selector .form-control { width: 100%; min-width: 0; }
+.academic-period-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; grid-column: 1 / -1; }
+.academic-period-fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; margin: 0; border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.academic-period-fieldset legend { padding: 0 6px; color: var(--cosmic-primary); font-weight: 600; }
+@media (max-width: 600px) { .academic-period-selector, .academic-period-fields, .academic-period-fieldset { grid-template-columns: minmax(0, 1fr); } }

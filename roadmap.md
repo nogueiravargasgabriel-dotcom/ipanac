@@ -61,3 +61,5 @@
 - [ ] Liberar envio DOCX após erro “Bucket not found” no banco externo — coordenação deve acionar Agenda e avaliações → Ativar armazenamento e repetir o envio; sem sessão administrativa externa disponível nesta rodada.
 
 - [x] Organizar planejamentos pelos dias de aula cadastrados (aba "Dias de aula" em Planejamentos) e baixar PDF com assinaturas do professor e da coordenação; testes de regra e verificação no navegador com dados fictícios.
+- [x] Configurar ano letivo por bimestre, trimestre ou semestre, organizar Dias de aula e baixar cada período; regras, banco temporário e fluxos da coordenação/professor verificados no computador e celular com dados fictícios.
+- [ ] Instalar orbita-periodos-letivos.sql no banco externo e validar com contas reais — dependerá da execução pelo proprietário após a entrega.

@@ -7,7 +7,9 @@ window.OrbitaCalendar = function({ db, state, escapeHtml: esc, openModal, format
   };
   const actionLabels = { cadastro: 'Cadastro', edicao: 'Edição', cancelamento: 'Cancelamento', reativacao: 'Reativação' };
   let rows = [];
+  let periodRows = [];
   let unavailable = false;
+  let periodsUnavailable = false;
   let view = 'mensal';
   let cursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const filters = { categoria: '', situacao: '', turma: '' };
@@ -135,12 +137,65 @@ window.OrbitaCalendar = function({ db, state, escapeHtml: esc, openModal, format
       return { previstas:total.previstas+summary.previstas,bloqueadas:total.bloqueadas+summary.bloqueadas,executaveis:total.executaveis+summary.executaveis };
     },{previstas:0,bloqueadas:0,executaveis:0});
   }
+  function periods(year = null) {
+    return periodRows.filter(period => year === null || period.ano === Number(year)).sort((a,b) => a.ano - b.ano || a.numero - b.numero);
+  }
+  function periodFields(regime, year, existing = []) {
+    const defaults = window.OrbitaOperations.defaultAcademicPeriods(year,regime);
+    return defaults.map(item => {
+      const current = existing.find(period => period.numero === item.numero) || item;
+      return `<fieldset class="academic-period-fieldset"><legend>${esc(item.nome)}</legend>${field('Início',`inicio_${item.numero}`,'date',current.data_inicio,'required')}${field('Fim',`fim_${item.numero}`,'date',current.data_final,'required')}</fieldset>`;
+    }).join('');
+  }
+  function periodForm(year = cursor.getFullYear()) {
+    if (!isAdmin()) throw new Error('Apenas a coordenação pode configurar os períodos letivos.');
+    if (periodsUnavailable) {
+      openModal('Períodos letivos — instalação pendente', `<p>Ative a configuração no banco existente para salvar os períodos.</p><a class="btn btn-secondary" href="/downloads/orbita-periodos-letivos.sql" download>Baixar instalação SQL</a>`, async () => true);
+      document.querySelector('[data-save-modal]').hidden = true;
+      return;
+    }
+    const initialYear = Number(year);
+    const existing = periods(initialYear);
+    const initialRegime = existing[0]?.regime || 'bimestre';
+    openModal('Configurar períodos letivos', `<form id="academicPeriodForm" class="form-grid">
+      ${field('Ano letivo','ano','number',initialYear,'min="2000" max="2100" required')}
+      <label class="form-field"><span class="form-label">Regime</span><select class="form-control" name="regime" required>${['bimestre','trimestre','semestre'].map(regime => `<option value="${regime}" ${initialRegime === regime ? 'selected' : ''}>${regime.charAt(0).toUpperCase()+regime.slice(1)}</option>`).join('')}</select></label>
+      <p class="text-muted full-width">Defina as datas de cada período. Elas organizam os dias de aula e os arquivos para assinatura.</p>
+      <div id="academicPeriodFields" class="academic-period-fields">${periodFields(initialRegime,initialYear,existing)}</div>
+    </form>`, async () => {
+      const formElement = document.querySelector('#academicPeriodForm');
+      if (!formElement.reportValidity()) return false;
+      const values = Object.fromEntries(new FormData(formElement));
+      const quantidade = window.OrbitaOperations.defaultAcademicPeriods(Number(values.ano),values.regime).length;
+      const dados = window.OrbitaOperations.academicPeriods({ ano:Number(values.ano), regime:values.regime,
+        periodos:Array.from({length:quantidade},(_,index) => ({ numero:index+1, data_inicio:values[`inicio_${index+1}`], data_final:values[`fim_${index+1}`] })) });
+      const { error } = await db.rpc('orbita_salvar_periodos_letivos',{ ano:dados.ano, regime:dados.regime, periodos:dados.periodos });
+      if (error) throw error;
+      await refreshApplication();
+      showMessage(`${dados.periodos.length} períodos letivos de ${dados.ano} salvos.`,'success');
+      return true;
+    });
+    document.querySelector('[data-save-modal]').textContent = 'Salvar períodos letivos';
+    const formElement = document.querySelector('#academicPeriodForm');
+    const redrawFields = () => {
+      const selectedYear = Number(formElement.elements.ano.value) || initialYear;
+      document.querySelector('#academicPeriodFields').innerHTML = periodFields(formElement.elements.regime.value,selectedYear);
+    };
+    formElement.elements.regime.addEventListener('change',redrawFields);
+    formElement.elements.ano.addEventListener('change',redrawFields);
+  }
+  function periodSummary(year) {
+    const configured = periods(year);
+    if (!configured.length && !isAdmin()) return '';
+    return `<section class="academic-period-config" aria-label="Períodos letivos de ${year}"><div class="planning-toolbar"><div><h3>Períodos letivos de ${year}</h3><p class="text-muted">${configured.length ? `Regime por ${esc(configured[0].regime)}. Use estes períodos em Planejamentos → Dias de aula.` : 'Nenhum período configurado para este ano.'}</p></div>${isAdmin() ? `<button class="btn btn-secondary" type="button" data-configure-periods="${year}">${configured.length ? 'Editar períodos' : 'Configurar períodos'}</button>` : ''}</div>${configured.length ? `<div class="academic-period-list">${configured.map(period => `<span class="academic-period-chip"><strong>${esc(window.OrbitaOperations.academicPeriodLabel(period.regime,period.numero))}</strong>${esc(formatDate(period.data_inicio))} a ${esc(formatDate(period.data_final))}</span>`).join('')}</div>` : ''}</section>`;
+  }
   function mount() {
     const root = document.querySelector('#calendarWorkspace');
     if (!root) return;
     const summary = annualSummary();
     const year = cursor.getFullYear();
     root.innerHTML = `${unavailable ? `<div class="alert alert-warning">${installationContent()}</div>` : ''}
+      ${periodSummary(year)}
       <div class="institutional-filters"><label class="form-field"><span class="form-label">Turma</span><select class="form-control" data-calendar-filter="turma"><option value="">Todas as turmas</option>${state.classes.map(turma => `<option value="${esc(turma.id)}" ${filters.turma === turma.id ? 'selected' : ''}>${esc(turma.nome)}</option>`).join('')}</select></label><label class="form-field"><span class="form-label">Categoria</span><select class="form-control" data-calendar-filter="categoria"><option value="">Todas</option>${categoryOptions(filters.categoria)}</select></label><label class="form-field"><span class="form-label">Situação</span><select class="form-control" data-calendar-filter="situacao"><option value="">Todas</option><option value="ativo" ${filters.situacao === 'ativo' ? 'selected' : ''}>Ativo</option><option value="cancelado" ${filters.situacao === 'cancelado' ? 'selected' : ''}>Cancelado</option></select></label><button class="btn btn-quiet" type="button" data-calendar-clear>Limpar filtros</button></div>
       <div class="calendar-summary" aria-label="Aulas previstas em ${year}"><article><span>Aulas pela grade</span><strong>${summary.previstas}</strong></article><article><span>Datas bloqueadas</span><strong>${summary.bloqueadas}</strong></article><article><span>Aulas para execução</span><strong>${summary.executaveis}</strong></article></div>
       <div class="calendar-legend"><span class="weekend-legend">Final de semana</span><span class="holiday-legend">Feriado nacional</span><span class="blocked-legend">Bloqueio institucional</span></div>
@@ -159,6 +214,7 @@ window.OrbitaCalendar = function({ db, state, escapeHtml: esc, openModal, format
     root.addEventListener('click',event => {
       const button = event.target.closest('button');
       if (!button) return;
+      if (button.dataset.configurePeriods) { periodForm(Number(button.dataset.configurePeriods)); return; }
       if (button.dataset.calendarView) view = button.dataset.calendarView;
       else if (button.dataset.calendarStep) cursor = new Date(cursor.getFullYear(),cursor.getMonth()+Number(button.dataset.calendarStep),1);
       else if (button.hasAttribute('data-calendar-today')) cursor = new Date(new Date().getFullYear(),new Date().getMonth(),1);
@@ -185,9 +241,17 @@ window.OrbitaCalendar = function({ db, state, escapeHtml: esc, openModal, format
         throw error;
       }
       rows=data || []; unavailable=false;
+      const periodResult = await db.from('orbita_periodos_letivos').select('ano,regime,numero,data_inicio,data_final').order('ano').order('numero');
+      if (periodResult.error) {
+        if (['PGRST205','42P01'].includes(periodResult.error.code)) { periodRows=[]; periodsUnavailable=true; return; }
+        throw periodResult.error;
+      }
+      periodRows=periodResult.data || []; periodsUnavailable=false;
     },
     mount() { bind(); mount(); },
     form,
+    periodForm,
+    periods,
     blockers,
     isBlocked(classId,date) { return blockers(classId,date).length > 0; },
     assertDate(classId,date) {

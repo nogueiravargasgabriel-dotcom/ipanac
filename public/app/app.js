@@ -2420,6 +2420,7 @@ bind('#importStudentsButton', 'click', () => importSpreadsheet('students'));
 bind('#importPlansButton', 'click', () => importSpreadsheet('plans'));
 bind('#newPlanButton', 'click', () => createPlan().catch(reportError));
 bind('#newCalendarEventButton', 'click', () => calendarReady.then(calendar => calendar.form()).catch(reportError));
+bind('#configurePeriodsButton', 'click', () => calendarReady.then(calendar => calendar.periodForm()).catch(reportError));
 bind('#newAcademicLessonButton', 'click', () => academicReady.then(api => api.aulaForm()).catch(reportError));
 bind('#importAcademicScheduleButton', 'click', () => academicReady.then(api => api.importSchedule()).catch(reportError));
 bind('#activateAcademicStorageButton', 'click', () => academicReady.then(api => api.activate()).catch(reportError));

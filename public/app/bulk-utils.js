@@ -268,6 +268,42 @@ window.OrbitaBulk = {
       };
     },
 
+    academicPeriodLabel(regime, numero) {
+      const names = { bimestre: 'bimestre', trimestre: 'trimestre', semestre: 'semestre' };
+      if (!names[regime] || !Number.isInteger(Number(numero))) throw new Error('Período letivo inválido.');
+      return `${Number(numero)}º ${names[regime]}`;
+    },
+
+    defaultAcademicPeriods(ano, regime) {
+      const ranges = {
+        bimestre: [['01-01','03-31'],['04-01','06-30'],['07-01','09-30'],['10-01','12-31']],
+        trimestre: [['01-01','04-30'],['05-01','08-31'],['09-01','12-31']],
+        semestre: [['01-01','06-30'],['07-01','12-31']]
+      };
+      if (!ranges[regime]) throw new Error('Selecione bimestre, trimestre ou semestre.');
+      return ranges[regime].map(([inicio, fim], index) => ({ numero: index + 1, nome: this.academicPeriodLabel(regime, index + 1), data_inicio: `${ano}-${inicio}`, data_final: `${ano}-${fim}` }));
+    },
+
+    academicPeriods({ ano, regime, periodos }) {
+      const year = Number(ano);
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error('Informe um ano letivo válido.');
+      const expected = { bimestre: 4, trimestre: 3, semestre: 2 }[regime];
+      if (!expected) throw new Error('Selecione bimestre, trimestre ou semestre.');
+      if (!Array.isArray(periodos) || periodos.length !== expected) throw new Error(`Informe as datas dos ${expected} períodos letivos.`);
+      let previousEnd = '';
+      const normalized = periodos.map((periodo, index) => {
+        const numero = index + 1;
+        if (periodo.numero !== undefined && Number(periodo.numero) !== numero) throw new Error('Os períodos devem estar numerados em sequência.');
+        validDate(periodo.data_inicio); validDate(periodo.data_final);
+        if (periodo.data_inicio.slice(0,4) !== String(year) || periodo.data_final.slice(0,4) !== String(year)) throw new Error('Todas as datas devem pertencer ao ano letivo informado.');
+        if (periodo.data_final < periodo.data_inicio) throw new Error(`${this.academicPeriodLabel(regime,numero)}: a data final deve ser igual ou posterior à inicial.`);
+        if (previousEnd && periodo.data_inicio <= previousEnd) throw new Error('Os períodos letivos não podem se sobrepor.');
+        previousEnd = periodo.data_final;
+        return { numero, nome: this.academicPeriodLabel(regime,numero), data_inicio: periodo.data_inicio, data_final: periodo.data_final };
+      });
+      return { ano: year, regime, periodos: normalized };
+    },
+
     eventApplies,
     blockingEventsOnDate,
 

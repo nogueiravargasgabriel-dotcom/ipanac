@@ -7,6 +7,8 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
   let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   let pendingOnly = false;
   let calendarApi = null;
+  let selectedAcademicYear = new Date().getFullYear();
+  let selectedAcademicPeriod;
   const labels = { pendente: 'Aguardando coordenação', aprovada: 'Aprovada', aprovada_parcialmente: 'Aprovada parcialmente', recusada: 'Recusada', ajustes_solicitados: 'Ajustes solicitados', cancelada: 'Cancelada', em_atendimento: 'Em atendimento', concluida: 'Concluída' };
   const tone = status => ['aprovada', 'concluida', 'em_atendimento'].includes(status) ? 'success' : status === 'recusada' ? 'danger' : ['pendente','aprovada_parcialmente','ajustes_solicitados'].includes(status) ? 'warning' : 'neutral';
   const badge = status => `<span class="badge request-${tone(status)}">${esc(labels[status] || status)}</span>`;
@@ -99,7 +101,24 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
     }).sort((a,b) => String(a.data_prevista).localeCompare(String(b.data_prevista)));
   }
   const iso = date => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
-  const period = () => ({ inicio: filters.inicio || iso(month), fim: filters.fim || iso(new Date(month.getFullYear(), month.getMonth() + 1, 0)) });
+  const academicPeriods = () => calendarApi?.periods(selectedAcademicYear) || [];
+  const academicYears = () => [...new Set([new Date().getFullYear(), selectedAcademicYear, ...(calendarApi?.periods() || []).map(period => period.ano)])].sort((a,b) => b-a);
+  const currentAcademicPeriod = () => academicPeriods().find(period => String(period.numero) === String(selectedAcademicPeriod)) || null;
+  function syncAcademicPeriod() {
+    if (selectedAcademicPeriod === null) return;
+    let selected = currentAcademicPeriod();
+    if (!selected) {
+      const today = iso(new Date());
+      selected = academicPeriods().find(period => period.data_inicio <= today && period.data_final >= today) || academicPeriods()[0] || null;
+      selectedAcademicPeriod = selected ? String(selected.numero) : null;
+      if (selected) { filters.inicio = selected.data_inicio; filters.fim = selected.data_final; }
+    }
+  }
+  const period = () => {
+    const selected = currentAcademicPeriod();
+    return selected ? { inicio:selected.data_inicio, fim:selected.data_final } : { inicio: filters.inicio || iso(month), fim: filters.fim || iso(new Date(month.getFullYear(), month.getMonth() + 1, 0)) };
+  };
+  const academicPeriodName = () => { const selected = currentAcademicPeriod(); return selected ? window.OrbitaOperations.academicPeriodLabel(selected.regime,selected.numero) : 'Período personalizado'; };
   const dayLabel = data => { const text = new Date(`${data}T00:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }); return text.charAt(0).toUpperCase() + text.slice(1); };
   const planStatus = plan => plan.status === 'realizado' ? 'Realizado' : 'Pendente';
   const teacher = turma => state.users.find(user => user.id === turma.professor_id)?.nome || '';
@@ -117,30 +136,35 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
   function dayMarkup(plans) {
     const turmas = dayTurmas();
     const { inicio, fim } = period();
-    if (!turmas.length) return '<p class="empty-state">Nenhuma turma com dias de aula cadastrados para os filtros selecionados.</p>';
-    return `<section class="class-day-plans" aria-label="Planejamentos por dias de aula"><div class="planning-toolbar"><p class="text-muted">Período: ${esc(formatDate(inicio))} a ${esc(formatDate(fim))}. Use os filtros De e Até para mudar.</p>${turmas.length > 1 ? `<button class="btn btn-primary" type="button" data-signature-pdf="">Baixar todas para assinatura (PDF)</button>` : ''}</div>${turmas.map(turma => {
+    const availablePeriods = academicPeriods();
+    const periodName = academicPeriodName();
+    const selectors = `<div class="academic-period-selector"><label class="form-field"><span class="form-label">Ano letivo</span><select class="form-control" data-academic-year>${academicYears().map(year => `<option value="${year}" ${year === selectedAcademicYear ? 'selected' : ''}>${year}</option>`).join('')}</select></label><label class="form-field"><span class="form-label">Período para organizar e baixar</span><select class="form-control" data-academic-period><option value="" ${selectedAcademicPeriod === null ? 'selected' : ''}>Período personalizado</option>${availablePeriods.map(item => `<option value="${item.numero}" ${String(item.numero) === String(selectedAcademicPeriod) ? 'selected' : ''}>${esc(window.OrbitaOperations.academicPeriodLabel(item.regime,item.numero))}</option>`).join('')}</select></label></div>${!availablePeriods.length ? `<div class="alert alert-info">Nenhum período letivo configurado para ${selectedAcademicYear}. ${isAdmin() ? `<button class="btn btn-secondary" type="button" data-configure-periods="${selectedAcademicYear}">Configurar períodos letivos</button>` : 'A coordenação pode configurar no Calendário Institucional.'}</div>` : ''}`;
+    if (!turmas.length) return `${selectors}<p class="empty-state">Nenhuma turma com dias de aula cadastrados para os filtros selecionados.</p>`;
+    return `<section class="class-day-plans" aria-label="Planejamentos por dias de aula">${selectors}<div class="planning-toolbar"><p class="text-muted"><strong>${esc(periodName)}</strong> · ${esc(formatDate(inicio))} a ${esc(formatDate(fim))}. Para datas livres, use os filtros De e Até.</p>${turmas.length > 1 ? `<button class="btn btn-primary" type="button" data-signature-pdf="">Baixar ${esc(periodName)} — todas as turmas (PDF)</button>` : ''}</div>${turmas.map(turma => {
       const { dias, fora, horarios } = organize(turma, plans);
-      return `<article class="card class-day-card"><div class="planning-toolbar"><div><h3>${esc(turma.nome)}</h3><span class="table-secondary-text">${esc(teacher(turma) || 'Sem professor definido')} · ${esc(horarios)}</span></div><button class="btn btn-secondary" type="button" data-signature-pdf="${esc(turma.id)}">Baixar para assinatura (PDF)</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Dia de aula</th><th>Planejamento</th></tr></thead><tbody>${dias.length ? dias.map(dia => `<tr class="${dia.bloqueios.length ? 'plan-blocked' : ''}"><td><span class="table-primary-text">${esc(dayLabel(dia.data))}</span><span class="table-secondary-text">${esc(dia.horarios.join(', '))}</span></td><td>${dia.bloqueios.length ? `<span class="calendar-block-reason">Sem aula: ${esc(dia.bloqueios.join(', '))}</span>` : ''}${dia.planos.length ? dia.planos.map(plan => `<div class="class-day-plan"><span class="table-primary-text">${esc(plan.titulo)}</span> <span class="badge ${plan.status === 'realizado' ? 'badge-completed' : 'badge-pending'}">${planStatus(plan)}</span>${plan.descricao ? `<span class="table-secondary-text">${esc(plan.descricao)}</span>` : ''}</div>`).join('') : dia.bloqueios.length ? '' : '<span class="text-muted">Sem planejamento registrado</span>'}</td></tr>`).join('') : '<tr><td colspan="2"><span class="text-muted">Nenhum dia de aula no período.</span></td></tr>'}</tbody></table></div>${fora.length ? `<p class="request-warning">Fora dos dias de aula: ${fora.map(plan => `${esc(formatDate(plan.data))} — ${esc(plan.titulo)}`).join('; ')}</p>` : ''}</article>`;
+      return `<article class="card class-day-card"><div class="planning-toolbar"><div><h3>${esc(turma.nome)}</h3><span class="table-secondary-text">${esc(teacher(turma) || 'Sem professor definido')} · ${esc(horarios)}</span></div><button class="btn btn-secondary" type="button" data-signature-pdf="${esc(turma.id)}">Baixar ${esc(periodName)} (PDF)</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Dia de aula</th><th>Planejamento</th></tr></thead><tbody>${dias.length ? dias.map(dia => `<tr class="${dia.bloqueios.length ? 'plan-blocked' : ''}"><td><span class="table-primary-text">${esc(dayLabel(dia.data))}</span><span class="table-secondary-text">${esc(dia.horarios.join(', '))}</span></td><td>${dia.bloqueios.length ? `<span class="calendar-block-reason">Sem aula: ${esc(dia.bloqueios.join(', '))}</span>` : ''}${dia.planos.length ? dia.planos.map(plan => `<div class="class-day-plan"><span class="table-primary-text">${esc(plan.titulo)}</span> <span class="badge ${plan.status === 'realizado' ? 'badge-completed' : 'badge-pending'}">${planStatus(plan)}</span>${plan.descricao ? `<span class="table-secondary-text">${esc(plan.descricao)}</span>` : ''}</div>`).join('') : dia.bloqueios.length ? '' : '<span class="text-muted">Sem planejamento registrado</span>'}</td></tr>`).join('') : '<tr><td colspan="2"><span class="text-muted">Nenhum dia de aula no período.</span></td></tr>'}</tbody></table></div>${fora.length ? `<p class="request-warning">Fora dos dias de aula: ${fora.map(plan => `${esc(formatDate(plan.data))} — ${esc(plan.titulo)}`).join('; ')}</p>` : ''}</article>`;
     }).join('')}</section>`;
   }
   function downloadSignature(turmaId) {
     const plans = filteredPlans();
     const { inicio, fim } = period();
     const turmas = dayTurmas().filter(turma => !turmaId || turma.id === turmaId);
+    const periodName = academicPeriodName();
     if (!turmas.length) throw new Error('Nenhuma turma com dias de aula para baixar.');
     const ctx = document.createElement('canvas').getContext('2d');
     const measure = (value, size) => { if (!ctx) return String(value).length * size * 0.52; ctx.font = `${size}px Helvetica, Arial, sans-serif`; return ctx.measureText(value).width; };
     const secoes = turmas.map(turma => {
       const { dias, fora, horarios } = organize(turma, plans);
-      return { turma: turma.nome, professor: teacher(turma), periodo: `${formatDate(inicio)} a ${formatDate(fim)}`, horarios,
+      return { turma: turma.nome, professor: teacher(turma), periodo: `${periodName} · ${formatDate(inicio)} a ${formatDate(fim)}`, horarios,
         dias: dias.map(dia => ({ rotulo: dayLabel(dia.data), horarios: dia.horarios.join(', '), bloqueio: dia.bloqueios.join(', '), planos: dia.planos.map(plan => ({ titulo: plan.titulo, descricao: plan.descricao || '', situacao: planStatus(plan) })) })),
         fora: fora.map(plan => ({ rotulo: formatDate(plan.data), titulo: plan.titulo, situacao: planStatus(plan) })) };
     });
-    const bytes = window.OrbitaBulk.signaturePdf({ titulo: 'Orbita — Planejamentos por dias de aula', secoes, emitidoEm: new Date().toLocaleString('pt-BR') }, measure);
+    const bytes = window.OrbitaBulk.signaturePdf({ titulo: `Orbita — Planejamentos · ${periodName} ${selectedAcademicYear}`, secoes, emitidoEm: new Date().toLocaleString('pt-BR') }, measure);
     const slug = (turmas.length === 1 ? turmas[0].nome : 'turmas').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const periodSlug = periodName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    link.download = `orbita-planejamentos-${slug}-${inicio}_${fim}.pdf`;
+    link.download = `orbita-${periodSlug}-${selectedAcademicYear}-${slug}-${inicio}_${fim}.pdf`;
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     showMessage('Organização baixada para assinatura.', 'success');
@@ -152,15 +176,31 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
       root = document.createElement('div'); root.id = 'planningWorkspace';
       document.querySelector('#view-planejamentos > .card').before(root);
       root.addEventListener('change', event => {
+        if (event.target.hasAttribute('data-academic-year')) {
+          selectedAcademicYear = Number(event.target.value);
+          selectedAcademicPeriod = undefined;
+          syncAcademicPeriod(); redraw(); return;
+        }
+        if (event.target.hasAttribute('data-academic-period')) {
+          selectedAcademicPeriod = event.target.value || null;
+          const selected = currentAcademicPeriod();
+          if (selected) { filters.inicio = selected.data_inicio; filters.fim = selected.data_final; }
+          redraw(); return;
+        }
         const key = event.target.dataset.planFilter;
-        if (key) { filters[key] = event.target.value; redraw(); }
+        if (key) {
+          filters[key] = event.target.value;
+          if (['inicio','fim'].includes(key)) selectedAcademicPeriod = null;
+          redraw();
+        }
       });
       root.addEventListener('click', event => {
         const button = event.target.closest('button');
         if (!button) return;
+        if (button.dataset.configurePeriods) { calendarApi?.periodForm(Number(button.dataset.configurePeriods)); return; }
         if (button.hasAttribute('data-signature-pdf')) { try { downloadSignature(button.dataset.signaturePdf); } catch (error) { showMessage(error.message, 'danger'); } return; }
         if (button.dataset.planView) view = button.dataset.planView;
-        else if (button.hasAttribute('data-clear-filters')) { Object.keys(filters).forEach(key => filters[key] = ''); pendingOnly = false; }
+        else if (button.hasAttribute('data-clear-filters')) { Object.keys(filters).forEach(key => filters[key] = ''); pendingOnly = false; selectedAcademicPeriod = undefined; }
         else if (button.hasAttribute('data-pending-only')) pendingOnly = !pendingOnly;
         else if (button.dataset.monthStep) month = new Date(month.getFullYear(), month.getMonth() + Number(button.dataset.monthStep), 1);
         else if (button.hasAttribute('data-month-today')) month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -172,6 +212,7 @@ window.OrbitaRequests = function({ db, state, escapeHtml: esc, openModal, format
     }
     const options = (items, value, label, selected) => items.map(item => `<option value="${esc(item[value])}" ${item[value] === selected ? 'selected' : ''}>${esc(item[label])}</option>`).join('');
     const select = (label, key, choices) => `<label class="form-field"><span class="form-label">${label}</span><select class="form-control" data-plan-filter="${key}"><option value="">Todos</option>${choices}</select></label>`;
+    if (view === 'dias') syncAcademicPeriod();
     const plans = filteredPlans();
     const ids = new Set(plans.map(plan => plan.id));
     const visibleRows = rows.filter(row => ids.has(row.planejamento_id) && (!filters.situacao || filters.situacao.startsWith('plano:') || row.status === filters.situacao));

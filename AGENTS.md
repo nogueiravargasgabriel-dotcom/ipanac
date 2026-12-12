@@ -40,7 +40,7 @@ use the editor.
 - Database integration tests must explicitly target a disposable local cluster and never use project credentials; this allows safe authorization and concurrency validation.
 - Create plans with optional materials through the ownership-checked orbita_criar_planejamento RPC installed by public/downloads/orbita-planejamento-materiais.sql; one transaction prevents orphan plans if the resource request fails.
 - Resolve the static requests script relative to document.baseURI so the same app works under /app in Lovable and / on the external Vercel deployment.
-- Keep planning filters, request queues and the plan-date calendar in the existing requests workspace; keep the institutional calendar in public/app/calendar.js and install its persistence with public/downloads/orbita-calendario-institucional.sql. Derive blocked plan totals from active events and class scope rather than deleting or rewriting plan dates.
+- Keep planning filters and queues in requests.js and the institutional calendar and academic periods in calendar.js; validate periods in bulk-utils.js. Install persistence through orbita-calendario-institucional.sql and orbita-periodos-letivos.sql; derive blocked totals without rewriting plan dates.
 
 - Keep stock forms in public/app/inventory.js and pure stock validation in inventory-utils.js; install stock tables and ownership-checked RPCs through orbita-estoque-institucional.sql on the existing external backend. Reserve quantities on approval and debit only on pickup, with row locks and cancellation triggers, so concurrent requests cannot oversell or erase audit history.
 
