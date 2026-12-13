@@ -1,0 +1,26 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+type Definition={codigo:string;maximo:number};
+type Student={id:string;nome_completo:string};
+type RecordRow={estudante_id:string;notas:Record<string,number|null>};
+type Result={completo:boolean;pendentes:number;maximo:number;rows:{total:number;faltam:string[]}[]};
+const scope:{OrbitaGradeRules?:{defaults:()=>Definition[];definitions:(d:object[])=>Definition[];scores:(d:Definition[],v:object)=>Record<string,number|null>;summary:(d:Definition[],s:Student[],r:RecordRow[])=>Result;assertComplete:(d:Definition[],s:Student[],r:RecordRow[])=>Result}}={};
+runInNewContext(readFileSync('public/app/grades-utils.js','utf8'),{window:scope});
+const rules=scope.OrbitaGradeRules;if(!rules)throw new Error('Regras ausentes');
+const defs=rules.defaults();const students=[{id:'s1',nome_completo:'Ana'}];
+const full={P1:3,P2:3,TC:2,SD:1,IC:1};
+describe('Notas e assinatura',()=>{
+ it.each([['P1',3],['P2',3],['TC',2],['SD',1],['IC',1]])('%s tem o limite inicial de %s pontos',(codigo,maximo)=>{expect(defs.find(d=>d.codigo===codigo)?.maximo).toBe(maximo);expect(()=>rules.scores(defs,{[codigo]:Number(maximo)+0.01})).toThrow();});
+ it('coordenação pode configurar outra pontuação',()=>expect(rules.definitions([{codigo:'P1',maximo:4}])).toEqual([{codigo:'P1',maximo:4}]));
+ it('não permite avaliações duplicadas',()=>expect(()=>rules.definitions([{codigo:'P1',maximo:3},{codigo:'p1',maximo:3}])).toThrow());
+ it('não permite nota negativa',()=>expect(()=>rules.scores(defs,{P1:-0.01})).toThrow());
+ it('não permite nota de avaliação não cadastrada',()=>expect(()=>rules.scores(defs,{X:1})).toThrow());
+ it('aceita vírgula decimal e limite inclusivo',()=>expect(rules.scores(defs,{P1:'2,75',P2:3})).toMatchObject({P1:2.75,P2:3}));
+ it('salvamento parcial mantém a nota vazia como pendência',()=>expect(rules.summary(defs,students,[{estudante_id:'s1',notas:{P1:3}}])).toMatchObject({completo:false,pendentes:4}));
+ it('zero conta como nota preenchida',()=>expect(rules.assertComplete(defs,students,[{estudante_id:'s1',notas:{P1:0,P2:0,TC:0,SD:0,IC:0}}])).toMatchObject({completo:true,pendentes:0}));
+ it('não libera assinatura quando IC está vazio e identifica estudante e avaliação',()=>expect(()=>rules.assertComplete(defs,students,[{estudante_id:'s1',notas:{...full,IC:null}}])).toThrow(/Ana: IC/));
+ it('um estudante sem lançamento impede assinatura de toda a turma',()=>expect(()=>rules.assertComplete(defs,[...students,{id:'s2',nome_completo:'Bia'}],[{estudante_id:'s1',notas:full}])).toThrow(/Bia: P1, P2, TC, SD, IC/));
+ it('todas as cinco avaliações somam dez pontos',()=>expect(rules.assertComplete(defs,students,[{estudante_id:'s1',notas:full}])).toMatchObject({completo:true,maximo:10,rows:[{total:10}]}));
+ it('turma sem estudantes não libera assinatura',()=>expect(()=>rules.assertComplete(defs,[],[])).toThrow(/Nenhum estudante/));
+});

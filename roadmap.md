@@ -66,3 +66,9 @@
 - [x] Organizar planejamentos pelos dias de aula cadastrados (aba "Dias de aula" em Planejamentos) e baixar PDF com assinaturas do professor e da coordenação; testes de regra e verificação no navegador com dados fictícios.
 - [x] Configurar ano letivo por bimestre, trimestre ou semestre, organizar Dias de aula e baixar cada período; regras, banco temporário e fluxos da coordenação/professor verificados no computador e celular com dados fictícios.
 - [ ] Instalar orbita-periodos-letivos.sql no banco externo e validar com contas reais — dependerá da execução pelo proprietário após a entrega.
+
+## Notas dos estudantes
+- [x] Integrar cadastro de avaliações pela coordenação e lançamento por turma/período pelo professor.
+- [x] Validar limites e impedir PDF com pendências: 49 testes de regras/telas e 10 de banco descartável passaram; cadastro, gravação, pendências, histórico e PDF conferidos em computador e celular com banco temporário.
+- [x] Preparar orbita-notas-estudantes.sql para o banco externo, com GRANTs, acesso restrito, gravação atômica e proteção contra sobrescrita concorrente.
+- [ ] Instalar complemento e validar com contas reais — depende do proprietário e de sessão externa.

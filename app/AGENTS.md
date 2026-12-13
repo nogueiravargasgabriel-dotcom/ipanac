@@ -1,0 +1,1 @@
+- Keep student grade forms in grades.js and pure validation in grades-utils.js; ownership-checked RPCs in ../downloads/orbita-notas-estudantes.sql serialize configuration and grade writes and reject incomplete signature exports, so a browser bypass cannot release missing grades.

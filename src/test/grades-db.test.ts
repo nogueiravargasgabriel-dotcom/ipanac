@@ -1,0 +1,37 @@
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {beforeAll,describe,expect,it} from 'vitest';
+const enabled=process.env['ORBITA_TEST_PG']==='/tmp/orbita-pg';
+const id=(n:number)=>`00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
+const sql=(q:string)=>execFileSync('psql',['-h','/tmp/orbita-pg','-p','55439','-U','nobody','-d','postgres','-X','-qAt','-v','ON_ERROR_STOP=1','-c',q],{encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim();
+const asUser=(n:number,q:string)=>sql(`begin;set local role authenticated;set local request.jwt.claim.sub='${id(n)}';${q};commit;`);
+const defs=[{codigo:'P1',maximo:3},{codigo:'P2',maximo:3},{codigo:'TC',maximo:2},{codigo:'SD',maximo:1},{codigo:'IC',maximo:1}];
+const full={P1:3,P2:3,TC:2,SD:1,IC:1};
+let configId='';
+const configVersion=()=>sql(`select atualizado_em::text from orbita_notas_configuracoes where id='${configId}'`);
+const studentVersion=(n:number)=>sql(`select atualizado_em::text from orbita_notas_estudantes where configuracao_id='${configId}' and estudante_id='${id(n)}'`);
+const save=(user:number,students:{estudante_id:string;notas:object;versao:string|null}[])=>asUser(user,`select orbita_lancar_notas('${configId}','${configVersion()}','${JSON.stringify(students)}')`);
+const row=(n:number,notas:object)=>({estudante_id:id(n),notas,versao:studentVersion(n)||null});
+describe.skipIf(!enabled)('Notas — banco descartável',()=>{
+ beforeAll(()=>{
+  sql(`drop schema if exists storage cascade;drop schema if exists public cascade;drop schema if exists auth cascade;drop schema if exists extensions cascade;create schema public;drop role if exists authenticated;drop role if exists anon;drop role if exists service_role;create role authenticated;create role anon;create role service_role;grant usage on schema public to authenticated,anon,service_role;create schema auth;grant usage on schema auth to authenticated;
+  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant execute on function auth.uid() to authenticated;
+  create table usuarios(id uuid primary key,nome text);create table turmas(id uuid primary key,professor_id uuid references usuarios(id),nome text,ano_letivo integer);create table estudantes(id uuid primary key,nome_completo text,ativo boolean);create table estudantes_turmas(estudante_id uuid references estudantes(id),turma_id uuid references turmas(id));create table orbita_periodos_letivos(ano integer,regime text,numero integer);
+  insert into usuarios values('${id(1)}','Professor'),('${id(2)}','Outro professor'),('${id(3)}','Coordenação'),('${id(4)}','Reprografia');insert into turmas values('${id(10)}','${id(1)}','Oficina',2026),('${id(20)}','${id(2)}','Outra',2026);insert into estudantes values('${id(11)}','Ana',true),('${id(12)}','Bia',true),('${id(21)}','Outro estudante',true);insert into estudantes_turmas values('${id(11)}','${id(10)}'),('${id(12)}','${id(10)}'),('${id(21)}','${id(20)}');insert into orbita_periodos_letivos values(2026,'bimestre',1);
+  create function nac_is_admin() returns boolean language sql stable as $$select auth.uid()='${id(3)}'::uuid$$;
+  create function orbita_papel() returns text language sql stable as $$select case when auth.uid()='${id(3)}'::uuid then 'admin' when auth.uid()='${id(4)}'::uuid then 'reprografia' else 'professor' end$$;
+  create function orbita_acessa_turma(turma uuid) returns boolean language sql stable security definer set search_path=public,pg_temp as $$select nac_is_admin() or (orbita_papel()='professor' and exists(select 1 from turmas t where t.id=$1 and t.professor_id=auth.uid()))$$;revoke all on function orbita_acessa_turma(uuid) from public;grant execute on function orbita_acessa_turma(uuid) to authenticated;`);
+  sql(readFileSync('public/downloads/orbita-notas-estudantes.sql','utf8'));
+ });
+ const configure=(user:number,avaliacoes=defs,versao:string|null=null)=>asUser(user,`select orbita_configurar_notas('${JSON.stringify({turma_id:id(10),ano:2026,regime:'bimestre',numero:1,avaliacoes,versao})}')`);
+ it('somente coordenação cadastra avaliações',()=>{expect(()=>configure(1)).toThrow(/Apenas a coordenação/);configId=configure(3);expect(asUser(1,'select count(*) from orbita_notas_configuracoes')).toBe('1');});
+ it('outra turma e reprografia não têm acesso às notas',()=>{expect(asUser(2,'select count(*) from orbita_notas_configuracoes')).toBe('0');expect(asUser(4,'select count(*) from orbita_notas_estudantes')).toBe('0');expect(()=>save(2,[row(11,full)])).toThrow(/Turma não autorizada/);expect(()=>asUser(4,`select orbita_exportar_notas('${configId}')`)).toThrow(/Turma não autorizada/);});
+ it('escrita direta é proibida e dados anônimos não são expostos',()=>{expect(()=>asUser(1,`insert into orbita_notas_estudantes values('${configId}','${id(11)}','{}','${id(1)}',now())`)).toThrow(/permission denied/);expect(()=>sql('set role anon;select * from orbita_notas_estudantes')).toThrow(/permission denied/);});
+ it('salva notas parciais com histórico e recusa PDF incompleto',()=>{save(1,[row(11,{P1:3,P2:3,TC:2,SD:1,IC:null})]);expect(asUser(1,'select count(*) from orbita_notas_historico')).toBe('2');expect(()=>asUser(1,`select orbita_exportar_notas('${configId}')`)).toThrow(/Ana: IC/);});
+ it('nota acima do máximo reverte todo o lote',()=>{expect(()=>save(1,[row(11,full),row(12,{P1:3.01})])).toThrow(/entre 0 e 3/);expect(sql(`select notas->>'IC' from orbita_notas_estudantes where estudante_id='${id(11)}'`)).toBe('');expect(studentVersion(12)).toBe('');});
+ it('estudante de outra turma não pode receber nota',()=>expect(()=>save(1,[row(21,full)])).toThrow(/ativo nesta turma/));
+ it('notas antigas não sobrescrevem alterações concorrentes',()=>{const old=row(11,full);save(1,[old]);expect(()=>save(3,[old])).toThrow(/outra pessoa/);});
+ it('não remove nem reduz avaliação que já tem notas',()=>{expect(()=>configure(3,defs.filter(d=>d.codigo!=='P1'),configVersion())).toThrow(/Não remova/);expect(()=>configure(3,defs.map(d=>d.codigo==='P1'?{...d,maximo:2}:d),configVersion())).toThrow(/entre 0 e 2/);});
+ it('zero é preenchido e PDF completo contém os dois estudantes',()=>{save(1,[row(12,{P1:0,P2:0,TC:0,SD:0,IC:0})]);const result=JSON.parse(asUser(1,`select orbita_exportar_notas('${configId}')`)) as {estudantes:object[];notas:object[];avaliacoes:object[];professor:string};expect(result.estudantes).toHaveLength(2);expect(result.avaliacoes).toEqual(defs);expect(result.professor).toBe('Professor');expect(result.notas).toHaveLength(2);});
+ it('nova matrícula ativa volta a impedir o PDF',()=>{sql(`insert into estudantes values('${id(13)}','Caio',true);insert into estudantes_turmas values('${id(13)}','${id(10)}')`);expect(()=>asUser(1,`select orbita_exportar_notas('${configId}')`)).toThrow(/Caio: P1/);sql(`update estudantes set ativo=false where id='${id(13)}'`);expect(()=>asUser(3,`select orbita_exportar_notas('${configId}')`)).not.toThrow();});
+});

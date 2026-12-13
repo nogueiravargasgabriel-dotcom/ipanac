@@ -13,6 +13,14 @@ const academicReady = new Promise((resolve, reject) => {
   document.head.append(script);
 });
 
+const gradesReady = new Promise((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = new URL('grades.js', document.baseURI).href;
+  script.onload = () => resolve(window.OrbitaGrades({db,state,escapeHtml,openModal,isAdmin,showMessage,calendar:()=>institutionalCalendar}));
+  script.onerror = () => reject(new Error('Não foi possível carregar as notas.'));
+  document.head.append(script);
+});
+
 const inventoryReady = new Promise((resolve, reject) => {
   const rules = document.createElement('script');
   rules.src = new URL('inventory-utils.js', document.baseURI).href;
@@ -494,6 +502,7 @@ function populateClassSelects() {
 
 async function loadApplication() {
   await loadBaseData();
+  await (await gradesReady).load();
   if (state.accessRole === 'reprografia') { (await academicReady).mount(); renderNotifications(); return; }
   populateClassSelects();
 
@@ -503,6 +512,7 @@ async function loadApplication() {
     renderCalendar(),
     inventoryReady.then(api => api.mount()),
     academicReady.then(api => api.mount()),
+    gradesReady.then(api => api.mount()),
     renderStudents(),
     renderClasses(),
     renderUsers()
@@ -518,6 +528,7 @@ async function loadApplication() {
 
 async function refreshApplication() {
   await loadBaseData();
+  await (await gradesReady).load();
   if (state.accessRole === 'reprografia') { (await academicReady).mount(); renderNotifications(); return; }
   populateClassSelects();
 
@@ -527,6 +538,7 @@ async function refreshApplication() {
     renderCalendar(),
     inventoryReady.then(api => api.mount()),
     academicReady.then(api => api.mount()),
+    gradesReady.then(api => api.mount()),
     renderStudents(),
     renderClasses(),
     renderUsers()
@@ -2402,6 +2414,7 @@ function navigate(view) {
     planejamentos: 'Planejamentos',
     calendario: 'Calendário Institucional',
     agenda: 'Agenda e avaliações',
+    notas: 'Notas dos estudantes',
     reprografia: 'Reprografia',
     estoque: 'Estoque Institucional',
     estudantes: 'Estudantes',

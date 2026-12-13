@@ -386,3 +386,13 @@ tr.plan-blocked { background: var(--cosmic-hover); }
   .teacher-class-info > strong { font-size: 13px; }
   .teacher-dashboard #pendingAttendancesCard .card-header { flex-wrap: wrap; }
 }
+
+/* Notas: tabela rolável sem alterar a largura da página. */
+#gradesWorkspace { min-width: 0; }
+.grade-table { min-width: 680px; }
+.grade-table td:first-child { min-width: 180px; }
+.grade-table .form-control { min-width: 74px; width: 84px; }
+.grade-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 0; border-top: 1px solid var(--border-color); }
+.grade-definition { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: end; gap: 12px; padding-bottom: 14px; }
+.grade-definition .btn { min-height: 42px; }
+@media (max-width: 600px) { .grade-footer .student-actions { width: 100%; flex-wrap: wrap; } .grade-footer .btn { flex: 1; white-space: normal; } }
