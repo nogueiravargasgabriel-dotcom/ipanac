@@ -78,5 +78,5 @@
 ## Secretaria
 - [x] Integrar perfil restrito, cadastro e atualização de estudantes, movimentações com histórico, relatórios de faltas e atestados.
 - [x] Testar regras, autorizações e telas: 27 testes focados passaram; cadastro, transferência, histórico, atestado, relatório, CSV e restrição de navegação conferidos em computador/celular com banco descartável.
-- [ ] Enviar integração da Secretaria ao GitHub e confirmar entrega no Vercel.
+- [x] Enviar integração da Secretaria ao GitHub (d8a83006) e confirmar seis arquivos idênticos no Vercel.
 - [ ] Instalar complemento de Secretaria no banco externo e validar com contas reais — depende do proprietário.
