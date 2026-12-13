@@ -4,3 +4,4 @@
  - Secretariat spreadsheet imports select an existing class and reuse orbita_secretaria_salvar_estudante per student; validate and preview before writing, skip existing names, and require revalidation after interruption to avoid accidental duplicate registrations. Generate the blank Excel template with the already-loaded SheetJS library.
 
 - Scope login presentation to login selectors in orbita.css and preserve the existing form names, IDs and handlers in index.html, so visual changes do not alter authentication or signed-in screens.
+ - Both the static entry page and the TanStack shell reference /favicon.svg; keep the tab icon derived from the existing orbital brand mark so both deployments share the same identity.
