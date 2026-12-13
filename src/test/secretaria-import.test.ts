@@ -1,0 +1,22 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {describe,it,expect} from 'vitest';
+type Student={nome_completo:string;ativo:boolean;turmas:string[]};
+const scope:{OrbitaSecretariaRules?:{importStudents:(e:object[],t:string,c:object[],s?:object[])=>{rows:Student[];skipped:string[]}}}={};
+runInNewContext(readFileSync('public/app/secretaria-utils.js','utf8'),{window:scope});
+const rules=scope.OrbitaSecretariaRules;if(!rules)throw new Error('Regras ausentes');
+const classes=[{id:'t',nome:'Turma A'}];
+describe('Cadastro em bloco da Secretaria',()=>{
+ it('vincula todos os estudantes à turma selecionada',()=>expect(rules.importStudents([{nome_completo:'Ana'},{nome_completo:'Bia'}],'t',classes).rows).toEqual([{nome_completo:'Ana',ativo:true,turmas:['t']},{nome_completo:'Bia',ativo:true,turmas:['t']}]));
+ it('aceita situação inativa',()=>expect(rules.importStudents([{nome_completo:'Ana',ativo:'Não'}],'t',classes).rows[0]?.ativo).toBe(false));
+ it('exige turma cadastrada',()=>expect(()=>rules.importStudents([{nome_completo:'Ana'}],'outra',classes)).toThrow(/turma cadastrada/));
+ it('exige nomes preenchidos em todas as linhas antes de gravar',()=>expect(()=>rules.importStudents([{nome_completo:'Ana'},{ativo:'Sim'}],'t',classes)).toThrow(/Linha 3/));
+ it('rejeita nomes longos',()=>expect(()=>rules.importStudents([{nome_completo:'a'.repeat(201)}],'t',classes)).toThrow(/200 caracteres/));
+ it('rejeita situação desconhecida',()=>expect(()=>rules.importStudents([{nome_completo:'Ana',ativo:'Talvez'}],'t',classes)).toThrow(/Sim ou Não/));
+ it('rejeita duplicados na planilha, normalizando espaços e caixa',()=>expect(()=>rules.importStudents([{nome_completo:'Ana Silva'},{nome_completo:' ANA  SILVA '}],'t',classes)).toThrow(/mais de uma vez/));
+ it('ignora nomes existentes sem alterar seus vínculos',()=>{const result=rules.importStudents([{nome_completo:' ANA '},{nome_completo:'Bia'}],'t',classes,[{nome_completo:'Ana',turmas:['outra']}]);expect(result.skipped).toEqual(['ANA']);expect(result.rows.map(s=>s.nome_completo)).toEqual(['Bia']);});
+ it('revalidação após interrupção importa apenas os nomes ainda não salvos',()=>expect(rules.importStudents([{nome_completo:'Ana'},{nome_completo:'Bia'}],'t',classes,[{nome_completo:'Ana'}]).rows.map(s=>s.nome_completo)).toEqual(['Bia']));
+ it('rejeita arquivo vazio',()=>expect(()=>rules.importStudents([],'t',classes)).toThrow(/1 a 500/));
+ it('limita a 500 estudantes',()=>expect(()=>rules.importStudents(Array.from({length:501},(_,i)=>({nome_completo:`Estudante ${i}`})),'t',classes)).toThrow(/1 a 500/));
+ it('recusa fórmulas como nomes',()=>expect(()=>rules.importStudents([{nome_completo:'=SUM(1)'}],'t',classes)).toThrow(/sem fórmulas/));
+});

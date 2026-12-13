@@ -77,6 +77,8 @@
 - [x] Enviar notas ao GitHub (bd153e03) e conferir seis arquivos publicados no Vercel, todos idênticos à versão testada.
 
 ## Secretaria
+- [x] Adicionar importação em bloco da Secretaria com modelo Excel, turma existente, revisão, nomes existentes ignorados e histórico; 29 testes passaram e modelo, interrupção/retomada e telas foram conferidos no computador e celular com respostas simuladas.
+- [ ] Enviar a importação em bloco ao GitHub e confirmar no site publicado.
 - [x] Integrar perfil restrito, cadastro e atualização de estudantes, movimentações com histórico, relatórios de faltas e atestados.
 - [x] Testar regras, autorizações e telas: 27 testes focados passaram; cadastro, transferência, histórico, atestado, relatório, CSV e restrição de navegação conferidos em computador/celular com banco descartável.
 - [x] Enviar integração da Secretaria ao GitHub (d8a83006) e confirmar seis arquivos idênticos no Vercel.
