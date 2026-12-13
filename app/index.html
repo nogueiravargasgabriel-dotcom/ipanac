@@ -22,7 +22,7 @@
 </head>
 <body>
   <main id="loginView" class="login-page">
-    <section class="login-brand-panel">
+    <section class="login-brand-panel" aria-label="Sobre o Orbita">
       <div class="sidebar-brand">
         <span class="brand-mark" aria-hidden="true">N</span>
         <div class="brand-copy">
@@ -32,16 +32,24 @@
       </div>
 
       <div class="login-message">
-        <h1>Gestão pedagógica e atividades extraclasse</h1>
+        <p class="login-eyebrow">ESCOLAS MAIS CONECTADAS</p>
+        <h1>Mais tempo para educar.<br><span>Menos esforço para organizar.</span></h1>
+        <p>Conecte professores, coordenação e secretaria em um só lugar. Uma rotina escolar mais simples, do planejamento à aprendizagem.</p>
       </div>
 
-      <p class="login-footer">Laboratório Cósmico</p>
+      <ul class="login-benefits">
+        <li><span class="login-benefit-icon" aria-hidden="true">✓</span><div><strong>Rotina pedagógica organizada</strong><p>Planejamentos, chamadas e calendário sempre à mão.</p></div></li>
+        <li><span class="login-benefit-icon" aria-hidden="true">↗</span><div><strong>Equipes que trabalham juntas</strong><p>Solicitações e avaliações com devolutivas claras.</p></div></li>
+        <li><span class="login-benefit-icon" aria-hidden="true">◎</span><div><strong>Acompanhamento dos estudantes</strong><p>Notas, frequência e registros em um só espaço.</p></div></li>
+      </ul>
+      <p class="login-footer">Tecnologia a serviço de quem educa.</p>
     </section>
 
-    <section class="login-form-panel">
+    <section class="login-form-panel" aria-labelledby="loginTitle">
       <form id="loginForm" class="login-form">
-        <h2>Acessar o sistema</h2>
-        <p>Entre com seu usuário e senha.</p>
+        <p class="login-eyebrow">SEU ESPAÇO NO ORBITA</p>
+        <h2 id="loginTitle">Que bom ter você aqui.</h2>
+        <p>Entre para continuar sua jornada.</p>
 
         <div id="loginMessage" class="alert alert-danger" role="alert" hidden></div>
 
@@ -52,6 +60,7 @@
             name="usuario"
             type="text"
             autocomplete="username"
+            placeholder="Seu usuário"
             required
             maxlength="40">
         </label>
@@ -63,10 +72,12 @@
             name="senha"
             type="password"
             autocomplete="current-password"
+            placeholder="Sua senha"
             required>
         </label>
 
         <button class="btn btn-primary btn-block" type="submit">Entrar</button>
+        <p class="login-help">Precisa de acesso ou esqueceu sua senha?<br>Fale com a coordenação da sua escola.</p>
         <p class="text-muted mt-2 account-note">Laboratório Cósmico Edu</p>
       </form>
     </section>

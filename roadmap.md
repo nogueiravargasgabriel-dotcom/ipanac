@@ -1,4 +1,5 @@
 # Orbita
+- [x] Tornar a entrada convidativa com benefícios para escolas e formulário destacado; conferido em 1280, 502 e 390 px, mantendo a autenticação existente.
 - [x] Retirar informações secundárias da tela inicial do professor e oferecer cinco acessos diretos: chamada, planejamento, materiais, espaços e instrumentos avaliativos; 20 testes passaram, formulários e sininho conferidos em computador/celular com dados fictícios, painel da coordenação preservado.
 - [x] Simplificar a tela inicial do professor: aulas, avisos e atalhos para planejamentos/chamada/avaliações; gráficos de gestão ocultos, acompanhamento recolhido e coordenação preservada; 123 testes passaram e fluxos conferidos em computador/celular com dados fictícios.
 - [x] Disponibilizar planejamento na tela inicial do professor apenas nos dias de aula ativos da turma, respeitando períodos letivos e bloqueios da coordenação; 123 testes passaram, cadastro/leitura e recusa de data bloqueada conferidos em computador/celular com dados fictícios.
