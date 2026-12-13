@@ -72,3 +72,11 @@
 - [x] Validar limites e impedir PDF com pendências: 49 testes de regras/telas e 10 de banco descartável passaram; cadastro, gravação, pendências, histórico e PDF conferidos em computador e celular com banco temporário.
 - [x] Preparar orbita-notas-estudantes.sql para o banco externo, com GRANTs, acesso restrito, gravação atômica e proteção contra sobrescrita concorrente.
 - [ ] Instalar complemento e validar com contas reais — depende do proprietário e de sessão externa.
+
+- [x] Enviar notas ao GitHub (bd153e03) e conferir seis arquivos publicados no Vercel, todos idênticos à versão testada.
+
+## Secretaria
+- [x] Integrar perfil restrito, cadastro e atualização de estudantes, movimentações com histórico, relatórios de faltas e atestados.
+- [x] Testar regras, autorizações e telas: 27 testes focados passaram; cadastro, transferência, histórico, atestado, relatório, CSV e restrição de navegação conferidos em computador/celular com banco descartável.
+- [ ] Enviar integração da Secretaria ao GitHub e confirmar entrega no Vercel.
+- [ ] Instalar complemento de Secretaria no banco externo e validar com contas reais — depende do proprietário.

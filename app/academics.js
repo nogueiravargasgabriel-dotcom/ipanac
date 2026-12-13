@@ -67,9 +67,9 @@ window.OrbitaAcademics = function({db,state,escapeHtml:esc,openModal,formatDate,
   showMessage('Armazenamento privado de avaliações disponível.','success');
  }
  async function defineRole(id,current){
-  if(!isAdmin())throw new Error('Apenas a coordenação atribui perfis.');const u=state.users.find(u=>u.id===id);if(!u)return;
-  openModal('Perfil de acesso',`<p>${esc(u.nome)}</p><form id="academicRoleForm"><label class="form-field"><span class="form-label">Perfil</span><select class="form-control" name="papel"><option value="professor" ${!current?'selected':''}>Professor</option><option value="reprografia" ${current?'selected':''}>Reprografia</option></select></label></form>`,async()=>{
-    const value=new FormData(document.querySelector('#academicRoleForm')).get('papel');await rpc('orbita_definir_reprografia',{usuario:id,ativo:value==='reprografia'});await refreshApplication();showMessage('Perfil atualizado.','success');return true;
+  if(!isAdmin())throw new Error('Apenas a coordenação atribui perfis.');const u=state.users.find(u=>u.id===id);if(!u)return;current=roles.find(r=>r.usuario_id===id)?.papel||'professor';
+  openModal('Perfil de acesso',`<p>${esc(u.nome)}</p><form id="academicRoleForm"><label class="form-field"><span class="form-label">Perfil</span><select class="form-control" name="papel"><option value="professor" ${current==='professor'?'selected':''}>Professor</option><option value="reprografia" ${current==='reprografia'?'selected':''}>Reprografia</option><option value="secretaria" ${current==='secretaria'?'selected':''}>Secretaria</option></select></label></form>`,async()=>{
+    const value=new FormData(document.querySelector('#academicRoleForm')).get('papel');if(value==='secretaria'||roles.some(r=>r.usuario_id===id&&r.papel==='secretaria'))await rpc('orbita_definir_perfil',{usuario:id,papel:value});else await rpc('orbita_definir_reprografia',{usuario:id,ativo:value==='reprografia'});await refreshApplication();showMessage('Perfil atualizado.','success');return true;
   });
  }
  function importSchedule(){

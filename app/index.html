@@ -17,6 +17,7 @@
   <script src="academics-utils.js" defer></script>
   <script src="grades-utils.js" defer></script>
   <script src="academic-template.js" defer></script>
+  <script src="secretaria-utils.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -98,6 +99,7 @@
         </a>
         <a class="nav-link" href="#notas" data-view="notas"><span class="nav-icon nav-icon-plans" aria-hidden="true"></span>Notas dos estudantes</a>
         <a class="nav-link" href="#agenda" data-view="agenda"><span class="nav-icon nav-icon-calendar" aria-hidden="true"></span>Agenda e avaliações</a>
+        <a class="nav-link" href="#secretaria" data-view="secretaria" hidden><span class="nav-icon nav-icon-students" aria-hidden="true"></span>Secretaria</a>
         <a class="nav-link" href="#reprografia" data-view="reprografia" hidden><span class="nav-icon nav-icon-plans" aria-hidden="true"></span>Reprografia</a>
         <a class="nav-link admin-only" href="#estudantes" data-view="estudantes" hidden>
           <span class="nav-icon nav-icon-students" aria-hidden="true"><span></span></span>Estudantes
@@ -415,6 +417,7 @@
             <button id="activateAcademicStorageButton" class="btn btn-secondary admin-only" type="button" hidden>Ativar armazenamento</button>
           </div></header><div id="academicWorkspace"></div>
         </section>
+        <section id="view-secretaria" class="spa-view" hidden><header class="page-header"><div><h2 class="page-title">Secretaria</h2><p class="page-description">Estudantes, movimentações entre turmas, faltas e atestados.</p></div></header><div id="secretariaWorkspace"></div></section>
         <section id="view-reprografia" class="spa-view" hidden>
           <header class="page-header"><div><h2 class="page-title">Reprografia</h2></div></header><div id="reprographyWorkspace"></div>
         </section>

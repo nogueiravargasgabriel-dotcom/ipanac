@@ -13,6 +13,14 @@ const academicReady = new Promise((resolve, reject) => {
   document.head.append(script);
 });
 
+const secretariaReady = new Promise((resolve, reject) => {
+  const script = document.createElement('script');
+  script.src = new URL('secretaria.js', document.baseURI).href;
+  script.onload = () => resolve(window.OrbitaSecretaria({db,state,escapeHtml,openModal,showMessage}));
+  script.onerror = () => reject(new Error('Não foi possível carregar a Secretaria.'));
+  document.head.append(script);
+});
+
 const gradesReady = new Promise((resolve, reject) => {
   const script = document.createElement('script');
   script.src = new URL('grades.js', document.baseURI).href;
@@ -307,7 +315,7 @@ async function enterApplication(profile) {
   if (appView) appView.hidden = false;
 
   if ($('#userName')) $('#userName').textContent = profile.nome || profile.usuario || 'Usuário';
-  if ($('#userRole')) $('#userRole').textContent = isAdmin() ? 'Admin Master' : state.accessRole === 'reprografia' ? 'Reprografia' : 'Professor';
+  if ($('#userRole')) $('#userRole').textContent = isAdmin() ? 'Admin Master' : state.accessRole === 'reprografia' ? 'Reprografia' : state.accessRole === 'secretaria' ? 'Secretaria' : 'Professor';
   if ($('#userAvatar')) {
     $('#userAvatar').textContent =
       (profile.nome || profile.usuario || 'N').trim().charAt(0).toUpperCase();
@@ -323,10 +331,12 @@ async function enterApplication(profile) {
 
   const repro = state.accessRole === 'reprografia';
   $$('#sideNav [data-view]').forEach(link => {
-    if (link.dataset.view === 'reprografia') link.hidden = !repro;
+    if (link.dataset.view === 'secretaria') link.hidden = !isAdmin() && state.accessRole !== 'secretaria';
+    else if (state.accessRole === 'secretaria') link.hidden = true;
+    else if (link.dataset.view === 'reprografia') link.hidden = !repro;
     else if (repro) link.hidden = true;
   });
-  navigate(repro ? 'reprografia' : 'dashboard');
+  navigate(state.accessRole === 'secretaria' ? 'secretaria' : repro ? 'reprografia' : 'dashboard');
   loadApplication().catch(error => {
     reportError(error, 'Não foi possível carregar os dados.');
   });
@@ -351,6 +361,11 @@ async function logout() {
 }
 
 async function loadBaseData() {
+  if (state.accessRole === 'secretaria') {
+    state.classes = []; state.users = [state.user]; state.students = []; state.studentClasses = [];
+    state.plans = []; state.lessons = []; state.attendance = []; state.classDays = [];
+    await (await secretariaReady).load(); return;
+  }
   const academic = await academicReady;
   await academic.load();
   if (state.accessRole === 'reprografia') {
@@ -502,6 +517,8 @@ function populateClassSelects() {
 
 async function loadApplication() {
   await loadBaseData();
+  if (state.accessRole === 'secretaria') return;
+  await (await secretariaReady).load();
   await (await gradesReady).load();
   if (state.accessRole === 'reprografia') { (await academicReady).mount(); renderNotifications(); return; }
   populateClassSelects();
@@ -528,6 +545,8 @@ async function loadApplication() {
 
 async function refreshApplication() {
   await loadBaseData();
+  if (state.accessRole === 'secretaria') return;
+  await (await secretariaReady).load();
   await (await gradesReady).load();
   if (state.accessRole === 'reprografia') { (await academicReady).mount(); renderNotifications(); return; }
   populateClassSelects();
@@ -1761,7 +1780,7 @@ async function createClass(bulk = false) {
   if (!isAdmin()) throw new Error('Apenas o Admin Master pode criar turmas.');
 
   const academic = await academicReady;
-  const teachers = state.users.filter(user => user.role === 'professor' && !academic.isRepro(user.id));
+  const teachers = state.users.filter(user => user.role === 'professor' && !academic.roles().some(r => r.usuario_id === user.id));
   const teacherOptions = '<option value="">Sem professor atribuído</option>' +
     teachers.map(user =>
       `<option value="${escapeHtml(user.id)}">${escapeHtml(user.nome)} (${escapeHtml(user.usuario || 'sem usuário')})</option>`
@@ -1836,7 +1855,7 @@ async function editClass(classId) {
   if (!turma) throw new Error('Turma não encontrada.');
 
   const academic = await academicReady;
-  const teachers = state.users.filter(user => user.role === 'professor' && !academic.isRepro(user.id));
+  const teachers = state.users.filter(user => user.role === 'professor' && !academic.roles().some(r => r.usuario_id === user.id));
   const teacherOptions = '<option value="">Sem professor atribuído</option>' +
     teachers.map(user =>
       `<option value="${escapeHtml(user.id)}" ${user.id === turma.professor_id ? 'selected' : ''}>${escapeHtml(user.nome)} (${escapeHtml(user.usuario || 'sem usuário')})</option>`
@@ -1916,7 +1935,7 @@ async function renderUsers() {
         <tr>
           <td><span class="table-primary-text">${escapeHtml(user.nome)}</span></td>
           <td>${escapeHtml(user.usuario || '—')}</td>
-          <td><span class="badge badge-neutral">${user.role === 'admin' ? 'Admin Master' : academic.isRepro(user.id) ? 'Reprografia' : 'Professor'}</span>${user.role !== 'admin' ? `<button class="btn btn-quiet btn-sm" type="button" data-academic-role="${escapeHtml(user.id)}">Alterar perfil</button>` : ''}</td>
+          <td><span class="badge badge-neutral">${user.role === 'admin' ? 'Admin Master' : academic.roles().find(r => r.usuario_id === user.id)?.papel === 'secretaria' ? 'Secretaria' : academic.isRepro(user.id) ? 'Reprografia' : 'Professor'}</span>${user.role !== 'admin' ? `<button class="btn btn-quiet btn-sm" type="button" data-academic-role="${escapeHtml(user.id)}">Alterar perfil</button>` : ''}</td>
           <td><button class="btn btn-secondary btn-sm" type="button" data-reset-password="${escapeHtml(user.id)}" aria-label="Redefinir senha de ${escapeHtml(user.nome)}">Redefinir senha</button></td>
         </tr>
       `).join('')
@@ -2415,6 +2434,7 @@ function navigate(view) {
     calendario: 'Calendário Institucional',
     agenda: 'Agenda e avaliações',
     notas: 'Notas dos estudantes',
+    secretaria: 'Secretaria',
     reprografia: 'Reprografia',
     estoque: 'Estoque Institucional',
     estudantes: 'Estudantes',
@@ -2422,6 +2442,8 @@ function navigate(view) {
     usuarios: 'Educadores'
   };
 
+  if (state.accessRole === 'secretaria') view = 'secretaria';
+  if (view === 'secretaria' && !isAdmin() && state.accessRole !== 'secretaria') view = 'dashboard';
   if (state.accessRole === 'reprografia' && view !== 'reprografia') view = 'reprografia';
   if (view === 'reprografia' && state.accessRole !== 'reprografia') view = 'agenda';
   if (['turmas', 'usuarios', 'estudantes', 'estoque'].includes(view) && !isAdmin()) {

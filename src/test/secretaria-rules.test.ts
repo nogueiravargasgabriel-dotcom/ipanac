@@ -1,0 +1,21 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {describe,it,expect} from 'vitest';
+const scope:{OrbitaSecretariaRules?:{allowed:(r:string,v:string)=>boolean;certificate:(v:object)=>object;report:(s:object[],l:object[],a:object[],c:object[],f?:object)=>{total:number;justificadas:number}[];csv:(r:object[])=>string}}={};
+runInNewContext(readFileSync('public/app/secretaria-utils.js','utf8'),{window:scope});
+const rules=scope.OrbitaSecretariaRules;if(!rules)throw new Error('Regras ausentes');
+const students=[{id:'s',nome_completo:'Ana'}],lessons=[{id:'l',turma_id:'t',data_aula:'2026-03-04'}],attendance=[{aula_id:'l',estudante_id:'s',status:'F'}];
+describe('Secretaria',()=>{
+ it.each(['notas','agenda','planejamentos','estoque','usuarios','chamada'])('não permite %s à secretaria',view=>expect(rules.allowed('secretaria',view)).toBe(false));
+ it('permite a área de secretaria',()=>expect(rules.allowed('secretaria','secretaria')).toBe(true));
+ it('preserva o total original e identifica a falta justificada por atestado',()=>expect(rules.report(students,lessons,attendance,[{estudante_id:'s',inicio:'2026-03-04',fim:'2026-03-04'}])).toMatchObject([{total:1,justificadas:1}]));
+ it('atestado de outro estudante não justifica a falta',()=>expect(rules.report(students,lessons,attendance,[{estudante_id:'outro',inicio:'2026-03-04',fim:'2026-03-04'}])).toMatchObject([{total:1,justificadas:0}]));
+ it('dois atestados não duplicam faltas',()=>expect(rules.report(students,lessons,attendance,[{estudante_id:'s',inicio:'2026-03-01',fim:'2026-03-09'},{estudante_id:'s',inicio:'2026-03-04',fim:'2026-03-04'}])).toMatchObject([{total:1,justificadas:1}]));
+ it('filtra a turma histórica mesmo após transferência',()=>expect(rules.report(students,lessons,attendance,[],{turma:'outra'})).toMatchObject([{total:0}]));
+ it('não conta presença como falta',()=>expect(rules.report(students,lessons,[{...attendance[0],status:'P'}],[])).toMatchObject([{total:0}]));
+ it('rejeita intervalo invertido',()=>expect(()=>rules.certificate({estudante_id:'s',inicio:'2026-03-05',fim:'2026-03-04',justificativa:'Atestado médico'})).toThrow());
+ it('rejeita data inexistente',()=>expect(()=>rules.certificate({estudante_id:'s',inicio:'2026-02-30',fim:'2026-03-04',justificativa:'Atestado médico'})).toThrow());
+ it('exige justificativa',()=>expect(()=>rules.certificate({estudante_id:'s',inicio:'2026-03-04',fim:'2026-03-04',justificativa:' '})).toThrow());
+ it('aceita atestado de um dia',()=>expect(rules.certificate({estudante_id:'s',inicio:'2026-03-04',fim:'2026-03-04',justificativa:'Atestado médico'})).toMatchObject({inicio:'2026-03-04'}));
+ it('protege exportação de fórmulas de planilha',()=>expect(rules.csv([{nome:'=SUM(1)',total:1,justificadas:1}])).toContain("'=SUM(1)"));
+});
